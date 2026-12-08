@@ -1,6 +1,7 @@
 """FastAPI app. Run: uvicorn atmcctv.api.main:app --host 127.0.0.1 --port 8000
 
-The API process never imports torch or onnxruntime; all GPU work goes through the job queue.
+All GPU work goes through the job queue. The only model in this process is the SigLIP 2 text encoder (CPU), loaded on
+the first appearance search to embed the query text.
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from ..settings import ROOT, get_config, secret_key
 from .atm_files import sync_atm_files
 from .auth import hash_password
 from .deps import APIError
-from .routers import analysis, atms, auth_users, cases, clips, misc, search
+from .routers import analysis, appearance, atms, auth_users, cases, clips, misc, recon, search
 
 log = logging.getLogger("atmcctv.api")
 
@@ -86,7 +87,8 @@ def create_app() -> FastAPI:
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         return resp
 
-    for r in (auth_users.router, cases.router, atms.router, clips.router, analysis.router, search.router, misc.router):
+    for r in (auth_users.router, cases.router, atms.router, clips.router, analysis.router, search.router, recon.router,
+              appearance.router, misc.router):
         app.include_router(r, prefix="/api")
 
     @app.get("/api/health", tags=["meta"])

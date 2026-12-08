@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>ATM Suspicious Behaviour & Transaction Alerts</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 24px; }
+  h1 { margin: 0 0 6px; font-size: 22px; color: #38bdf8; }
+  .sec-title { margin: 18px 0 10px; font-size: 17px; color: #f87171; }
+  .sub { color: #94a3b8; margin-bottom: 20px; font-size: 14px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .card.susp.critical { border-color: #ef4444; background: #2a161b; }
+  .card.susp.high { border-color: #f97316; background: #291c15; }
+  .card.susp.medium { border-color: #eab308; background: #262214; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .rank { background: #0284c7; color: #fff; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-right: 8px; }
+  .risk-pill { font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-right: 6px; color: #fff; text-transform: uppercase; }
+  .risk-pill.critical { background: #dc2626; }
+  .risk-pill.high { background: #ea580c; }
+  .risk-pill.medium { background: #ca8a04; }
+  .risk-pill.low { background: #475569; }
+  .vid { font-weight: 700; font-size: 15px; color: #f8fafc; }
+  .ts { color: #4ade80; font-weight: 600; margin-left: 10px; }
+  .pill { background: #334155; color: #cbd5e1; padding: 2px 8px; border-radius: 999px; font-size: 12px; margin-left: 4px; }
+  .warn-pill { background: #991b1b; color: #fecaca; }
+  .score { margin-top: 8px; font-size: 13px; color: #fbbf24; }
+  .summary { margin-top: 8px; font-size: 14px; color: #f1f5f9; }
+  .details { margin-top: 6px; font-size: 13px; color: #cbd5e1; display: flex; gap: 20px; flex-wrap: wrap; }
+  .badges { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .badge.acc { background: #7c3aed; color: #fff; }
+  .badge.car { background: #0d9488; color: #fff; }
+  .badge.ind { background: #d97706; color: #fff; }
+  .badge.warn { background: #b91c1c; color: #fff; }
+  .badge.kin { background: #0369a1; color: #fff; }
+  .badge.none { background: #334155; color: #94a3b8; }
+  .thumbs { margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .thumb { background: #0f172a; padding: 4px; border-radius: 6px; text-align: center; }
+  .thumb img { height: 150px; border-radius: 4px; display: block; }
+  .cap { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+</style>
+</head>
+<body>
+  <h1>ATM Suspicious Behaviour & Transaction Alerts</h1>
+  <div class="sub">Tracks: 0 · Generated 2026-11-29 05:41:24</div>
+  <h2 class="sec-title">Suspicious Behaviour &amp; Transaction Alerts (4)</h2>
+                    <div class="card susp critical">
+                      <div class="card-head">
+                        <div>
+                          <span class="risk-pill critical">CRITICAL · 95/100</span>
+                          <span class="vid">Indus Branch-0111-05-09-2026_19.57 to 20.07.mp4</span>
+                          <span class="ts">12:59 - 13:39 (40.0s)</span>
+                        </div>
+                        <div class="meta">
+                          <span class="pill">Indus Branch-0111-05-09-2026_19.57 to 20.07_E002</span>
+                          <span class="pill">Tx: multiple_attempts</span>
+                          <span class="pill">MaxPpl: 4</span>
+                        </div>
+                      </div>
+                      <div class="summary">Frame 02 (09:08) shows three individuals clustered near the ATM, with one person wearing a mask and headphones obscuring facial features. Frame 03 (09:09) reveals a fourth individual approaching the ATM while holding an object that appears疑 | Sustained close bystander proximity (17.2s, dist=0.20H); Identity concealment (mask) on Indus Branch-0111-05-09-2026_19.57 to 20.07_E002_T02</div>
+                      <div class="badges"><span class="badge warn">face_concealment</span><span class="badge warn">multi_card_or_mule_cashout</span><span class="badge warn">shoulder_surfing</span><span class="badge kin">FREQUENT_HAND_NEAR_HEAD</span><span class="badge kin">MULTI_PERSON_CROWDING</span><span class="badge kin">SHOULDER_SURFING_PROXIMITY</span></div>
+                      <div class="thumbs"><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E002/scene_1_779.0s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E002/scene_2_787.0s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E002/scene_3_803.0s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E002/scene_4_819.0s.jpg" alt="scene"/></div></div>
+                    </div>
+                    
+                    <div class="card susp high">
+                      <div class="card-head">
+                        <div>
+                          <span class="risk-pill high">HIGH · 74/100</span>
+                          <span class="vid">Indus Branch-0111-05-09-2026_19.57 to 20.07.mp4</span>
+                          <span class="ts">05:42 - 10:51 (308.5s)</span>
+                        </div>
+                        <div class="meta">
+                          <span class="pill">Indus Branch-0111-05-09-2026_19.57 to 20.07_E001</span>
+                          <span class="pill">Tx: unclear</span>
+                          <span class="pill">MaxPpl: 3</span>
+                        </div>
+                      </div>
+                      <div class="summary">No visual or kinematic telemetry indicates face concealment, shoulder surfing, multi-person coercion, tampering with ATM hardware (card slot/camera), weapons, prolonged loitering beyond transactional behavior, or skimming. Subjects are seen | Sustained close bystander proximity (32.4s, dist=0.30H); Extended dwell (292s)</div>
+                      <div class="badges"><span class="badge warn">abnormal_dwell_or_loitering</span><span class="badge warn">shoulder_surfing</span><span class="badge kin">CRITICAL_EXTENDED_DWELL</span><span class="badge kin">FREQUENT_HAND_NEAR_HEAD</span><span class="badge kin">MULTI_PERSON_CROWDING</span><span class="badge kin">SHOULDER_SURFING_PROXIMITY</span></div>
+                      <div class="thumbs"><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E001/scene_1_342.5s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E001/scene_2_404.5s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E001/scene_3_466.5s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E001/scene_4_590.5s.jpg" alt="scene"/></div></div>
+                    </div>
+                    
+                    <div class="card susp high">
+                      <div class="card-head">
+                        <div>
+                          <span class="risk-pill high">HIGH · 74/100</span>
+                          <span class="vid">Indus Branch-0111-05-09-2026_19.57 to 20.07.mp4</span>
+                          <span class="ts">13:49 - 15:00 (71.0s)</span>
+                        </div>
+                        <div class="meta">
+                          <span class="pill">Indus Branch-0111-05-09-2026_19.57 to 20.07_E003</span>
+                          <span class="pill">Tx: normal_withdrawal</span>
+                          <span class="pill">MaxPpl: 2</span>
+                        </div>
+                      </div>
+                      <div class="summary">No evidence of face concealment, shoulder surfing, multi-person coercion, tampering with ATM slot/camera, weapons, or prolonged loitering. Subjects are observed entering the lobby, one adjusting headwear (scarf), and no interaction with ATM | Sustained close bystander proximity (16.0s, dist=0.58H); Identity concealment (hood_cover) on Indus Branch-0111-05-09-2026_19.57 to 20.07_E003_T07</div>
+                      <div class="badges"><span class="badge warn">face_concealment</span><span class="badge warn">shoulder_surfing</span><span class="badge kin">FREQUENT_HAND_NEAR_HEAD</span><span class="badge kin">MULTI_PERSON_CROWDING</span><span class="badge kin">SHOULDER_SURFING_PROXIMITY</span></div>
+                      <div class="thumbs"><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E003/scene_1_829.0s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E003/scene_2_843.4s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E003/scene_3_857.8s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07/Indus%20Branch-0111-05-09-2026_19.57%20to%2020.07_E003/scene_4_886.6s.jpg" alt="scene"/></div></div>
+                    </div>
+                    
+                    <div class="card susp medium">
+                      <div class="card-head">
+                        <div>
+                          <span class="risk-pill medium">MEDIUM · 46/100</span>
+                          <span class="vid">RJBA0626002033.avi</span>
+                          <span class="ts">14:41 - 20:23 (341.6s)</span>
+                        </div>
+                        <div class="meta">
+                          <span class="pill">RJBA0626002033_E004</span>
+                          <span class="pill">Tx: normal_withdrawal</span>
+                          <span class="pill">MaxPpl: 1</span>
+                        </div>
+                      </div>
+                      <div class="summary">Subject is a single individual performing routine ATM withdrawal. No face concealment, no shoulder surfing, no multi-person interaction, no tampering with card slot or camera, no prolonged loitering beyond normal transaction dwell time (335 | Extended dwell (335s)</div>
+                      <div class="badges"><span class="badge warn">abnormal_dwell_or_loitering</span><span class="badge kin">CRITICAL_EXTENDED_DWELL</span><span class="badge kin">FREQUENT_HAND_NEAR_HEAD</span></div>
+                      <div class="thumbs"><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/RJBA0626002033/RJBA0626002033_E004/scene_1_881.1s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/RJBA0626002033/RJBA0626002033_E004/scene_2_949.8s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/RJBA0626002033/RJBA0626002033_E004/scene_3_1018.4s.jpg" alt="scene"/></div><div class="thumb"><img src="file:///C:/Data/hackathons/rajasthan-police-hackathon-26/project/data/crops/RJBA0626002033/RJBA0626002033_E004/scene_4_1155.3s.jpg" alt="scene"/></div></div>
+                    </div>
+                    
+  <h2 class="sec-title" style="color:#38bdf8;">Person Tracks &amp; Clothing/Accessories (0)</h2>
+  <p>No matching tracks found.</p>
+</body>
+</html>

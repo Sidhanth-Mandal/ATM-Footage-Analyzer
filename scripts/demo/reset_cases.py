@@ -4,7 +4,8 @@ Run only while the API and worker are stopped:
     .venv\\Scripts\\python.exe scripts\\demo\\reset_cases.py
 
 Users, ATMs and the audit log are kept (the audit log is a hash chain).
-The FAISS index is rebuilt from the remaining embeddings by the worker at start-up.
+The Milvus face collections are rebuilt from the remaining embeddings by the worker at start-up; the Milvus
+appearance collection is cleared here (the Milvus server is started on demand).
 The backup goes to data/_backup_<timestamp>/ (database + cases + index).
 """
 from __future__ import annotations
@@ -52,6 +53,8 @@ def delete_cases() -> list[str]:
         f"DELETE FROM template WHERE track_id IN ({tracks})",
         f"DELETE FROM face WHERE clip_id IN ({clips})",
         f"DELETE FROM behaviour_event WHERE clip_id IN ({clips})",
+        f"DELETE FROM person_profile WHERE clip_id IN ({clips})",
+        f"DELETE FROM episode WHERE clip_id IN ({clips})",
         'DELETE FROM "transaction"',
         f"DELETE FROM track WHERE clip_id IN ({clips})",
         "DELETE FROM clip",
@@ -79,3 +82,10 @@ if __name__ == "__main__":
     if "--no-backup" not in sys.argv:
         print("backup:", backup())
     print("deleted cases:", len(delete_cases()))
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+        from atmcctv.core.index import APPEARANCE, client
+        client().delete(APPEARANCE, filter="id >= 0")
+        print("appearance vectors cleared")
+    except Exception as e:  # noqa: BLE001
+        print("appearance vectors not cleared (Milvus not reachable):", e)

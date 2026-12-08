@@ -120,7 +120,7 @@ def cmd_customers(a):
     from sqlmodel import select
     from atmcctv import paths
     from atmcctv.core.persons import load_tracks
-    from atmcctv.core.video import FrameSource
+    from atmcctv.media.probe import FrameSource
     from atmcctv.db.models import Clip
     from atmcctv.db.session import read_session
 

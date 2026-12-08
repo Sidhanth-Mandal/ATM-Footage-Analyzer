@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signup
+         * @description Self-service registration as investigator or admin.
+         */
+        post: operations["signup_api_auth_signup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -32,6 +52,131 @@ export interface paths {
         get: operations["me_api_auth_me_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Preferences */
+        patch: operations["update_preferences_api_auth_preferences_patch"];
+        trace?: never;
+    };
+    "/api/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Own Password
+         * @description Admins can update their own password directly after verifying their current password.
+         */
+        post: operations["change_own_password_api_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password-reset-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Password Reset Request
+         * @description Investigator submits a password reset request for admin approval.
+         */
+        post: operations["create_password_reset_request_api_auth_password_reset_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password-reset-requests/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Password Reset Requests */
+        get: operations["my_password_reset_requests_api_auth_password_reset_requests_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/password-reset-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Password Reset Requests */
+        get: operations["list_password_reset_requests_api_admin_password_reset_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/password-reset-requests/{req_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Password Reset Request */
+        post: operations["approve_password_reset_request_api_admin_password_reset_requests__req_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/password-reset-requests/{req_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Password Reset Request */
+        post: operations["reject_password_reset_request_api_admin_password_reset_requests__req_id__reject_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -670,6 +815,250 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tracks/{track_id}/reconstruct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconstruct
+         * @description Collect the angles of this person across the track and build a frontal face (queued GPU job).
+         */
+        post: operations["reconstruct_api_tracks__track_id__reconstruct_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/{track_id}/reconstructions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reconstructions */
+        get: operations["list_reconstructions_api_tracks__track_id__reconstructions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reconstructions/{recon_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reconstruction */
+        get: operations["get_reconstruction_api_reconstructions__recon_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/recon/{recon_id}/keyframe/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media Recon Keyframe */
+        get: operations["media_recon_keyframe_api_media_recon__recon_id__keyframe__index__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/recon/{recon_id}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Recon
+         * @description Labelled output PNG (banner burned in, provenance in PNG text chunks).
+         */
+        get: operations["media_recon_api_media_recon__recon_id___name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clips/{clip_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clip People */
+        get: operations["clip_people_api_clips__clip_id__people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tracks/{track_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Track Profile */
+        get: operations["track_profile_api_tracks__track_id__profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clips/{clip_id}/describe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redescribe */
+        post: operations["redescribe_api_clips__clip_id__describe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appearance/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Appearance Search */
+        post: operations["appearance_search_api_appearance_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clips/{clip_id}/episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clip Episodes */
+        get: operations["clip_episodes_api_clips__clip_id__episodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Case Alerts */
+        get: operations["case_alerts_api_cases__case_id__alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/episodes/{episode_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Episode */
+        post: operations["review_episode_api_episodes__episode_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/person/{track_id}/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media Person */
+        get: operations["media_person_api_media_person__track_id___index__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/scene/{episode_id}/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media Scene */
+        get: operations["media_scene_api_media_scene__episode_id___index__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/media/proxy/{clip_id}": {
         parameters: {
             query?: never;
@@ -881,6 +1270,109 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AppearanceHitOut */
+        AppearanceHitOut: {
+            /** Track Id */
+            track_id: number;
+            /** Track No */
+            track_no: number;
+            /** Clip Id */
+            clip_id: string;
+            /** Clip Name */
+            clip_name: string;
+            /** Case Id */
+            case_id: string;
+            /** T Start */
+            t_start: number;
+            /** T End */
+            t_end: number;
+            /** Wall Start */
+            wall_start?: string | null;
+            /** Status */
+            status: string;
+            /** Visibility */
+            visibility?: string | null;
+            /** Spectral */
+            spectral?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /**
+             * Attrs
+             * @default {}
+             */
+            attrs: {
+                [key: string]: unknown;
+            };
+            /**
+             * Flags
+             * @default []
+             */
+            flags: string[];
+            /**
+             * Keyframes
+             * @default []
+             */
+            keyframes: components["schemas"]["KeyframeOut"][];
+            /** Risk Level */
+            risk_level?: string | null;
+            /** Risk Score */
+            risk_score?: number | null;
+            /** Episode Id */
+            episode_id?: number | null;
+            /** Score */
+            score: number;
+            /**
+             * Parts
+             * @default {}
+             */
+            parts: {
+                [key: string]: unknown;
+            };
+            /**
+             * Matched
+             * @default []
+             */
+            matched: string[];
+        };
+        /** AppearanceSearchIn */
+        AppearanceSearchIn: {
+            /** Query */
+            query: string;
+            /** Case Id */
+            case_id?: string | null;
+            /** Clip Ids */
+            clip_ids?: string[] | null;
+            /**
+             * Top K
+             * @default 30
+             */
+            top_k: number;
+            /**
+             * Min Score
+             * @default 0.3
+             */
+            min_score: number;
+            /**
+             * Suspicious Only
+             * @default false
+             */
+            suspicious_only: boolean;
+        };
+        /** AppearanceSearchOut */
+        AppearanceSearchOut: {
+            /** Query */
+            query: string;
+            /** Parsed */
+            parsed: {
+                [key: string]: unknown;
+            };
+            /** Searched */
+            searched: number;
+            /** Hits */
+            hits: components["schemas"]["AppearanceHitOut"][];
+            /** Took Ms */
+            took_ms: number;
+        };
         /** AtmIn */
         AtmIn: {
             /** Atm Code */
@@ -1175,6 +1667,84 @@ export interface components {
             /** Job Id */
             job_id?: number | null;
         };
+        /** EpisodeOut */
+        EpisodeOut: {
+            /** Id */
+            id: number;
+            /** Clip Id */
+            clip_id: string;
+            /** Clip Name */
+            clip_name: string;
+            /** Case Id */
+            case_id: string;
+            /** Idx */
+            idx: number;
+            /** T Start */
+            t_start: number;
+            /** T End */
+            t_end: number;
+            /** Wall Start */
+            wall_start?: string | null;
+            /** Status */
+            status: string;
+            /** Risk Score */
+            risk_score: number;
+            /** Risk Level */
+            risk_level: string;
+            /** Is Suspicious */
+            is_suspicious: boolean;
+            /**
+             * Categories
+             * @default []
+             */
+            categories: string[];
+            /** Transaction Behavior */
+            transaction_behavior?: string | null;
+            /** Reasoning */
+            reasoning?: string | null;
+            /**
+             * Telemetry
+             * @default {}
+             */
+            telemetry: {
+                [key: string]: unknown;
+            };
+            /**
+             * Tamper
+             * @default []
+             */
+            tamper: unknown[];
+            /**
+             * Snapshots
+             * @default []
+             */
+            snapshots: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * People
+             * @default []
+             */
+            people: components["schemas"]["PersonOut"][];
+            /** Review */
+            review?: string | null;
+            /** Reviewed By */
+            reviewed_by?: number | null;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** EpisodeReviewIn */
+        EpisodeReviewIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "confirmed" | "dismissed";
+            /** Note */
+            note?: string | null;
+        };
         /** ExportIn */
         ExportIn: {
             /**
@@ -1379,6 +1949,29 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** KeyframeOut */
+        KeyframeOut: {
+            /** Index */
+            index: number;
+            /** Pts */
+            pts: number;
+            /** Wall Time */
+            wall_time?: string | null;
+            /** Tier */
+            tier?: string | null;
+            /** Url */
+            url: string;
+            /** Upper Url */
+            upper_url?: string | null;
+        };
+        /** LanguagePatch */
+        LanguagePatch: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "hi" | "raj";
+        };
         /** LoginIn */
         LoginIn: {
             /** Username */
@@ -1400,6 +1993,252 @@ export interface components {
         MembersIn: {
             /** User Ids */
             user_ids: number[];
+        };
+        /** PasswordChangeIn */
+        PasswordChangeIn: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
+        /** PasswordResetRequestIn */
+        PasswordResetRequestIn: {
+            /** New Password */
+            new_password: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** PasswordResetRequestOut */
+        PasswordResetRequestOut: {
+            /** Id */
+            id: number;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+            /**
+             * User Role
+             * @enum {string}
+             */
+            user_role: "viewer" | "investigator" | "admin";
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /** Admin Note */
+            admin_note?: string | null;
+            /** Reviewed By */
+            reviewed_by?: number | null;
+            /** Reviewed By Username */
+            reviewed_by_username?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+        };
+        /** PasswordResetReviewIn */
+        PasswordResetReviewIn: {
+            /**
+             * Admin Note
+             * @default
+             */
+            admin_note: string;
+        };
+        /** PersonOut */
+        PersonOut: {
+            /** Track Id */
+            track_id: number;
+            /** Track No */
+            track_no: number;
+            /** Clip Id */
+            clip_id: string;
+            /** Clip Name */
+            clip_name: string;
+            /** Case Id */
+            case_id: string;
+            /** T Start */
+            t_start: number;
+            /** T End */
+            t_end: number;
+            /** Wall Start */
+            wall_start?: string | null;
+            /** Status */
+            status: string;
+            /** Visibility */
+            visibility?: string | null;
+            /** Spectral */
+            spectral?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /**
+             * Attrs
+             * @default {}
+             */
+            attrs: {
+                [key: string]: unknown;
+            };
+            /**
+             * Flags
+             * @default []
+             */
+            flags: string[];
+            /**
+             * Keyframes
+             * @default []
+             */
+            keyframes: components["schemas"]["KeyframeOut"][];
+            /** Risk Level */
+            risk_level?: string | null;
+            /** Risk Score */
+            risk_score?: number | null;
+            /** Episode Id */
+            episode_id?: number | null;
+        };
+        /** ReconKeyframe */
+        ReconKeyframe: {
+            /** Index */
+            index: number;
+            /** Pts */
+            pts: number;
+            /** Yaw */
+            yaw: number;
+            /** Pitch */
+            pitch: number;
+            /** Pose Bin */
+            pose_bin: string | null;
+            /** Iod */
+            iod: number;
+            /** Quality Total */
+            quality_total: number;
+            /** Grade */
+            grade: string;
+            /** Used */
+            used: boolean;
+            /** Url */
+            url: string;
+            /**
+             * Info
+             * @default {}
+             */
+            info: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReconOutput */
+        ReconOutput: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Track */
+            track: string;
+            /** Url */
+            url: string;
+            /** Sha256 */
+            sha256: string;
+            /** Verdict */
+            verdict?: string | null;
+            /**
+             * Audit
+             * @default {}
+             */
+            audit: {
+                [key: string]: unknown;
+            };
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ReconstructIn
+         * @description Optional overrides; defaults come from config `recon:`.
+         */
+        ReconstructIn: {
+            /** Max Keyframes */
+            max_keyframes?: number | null;
+            /** Frame Step */
+            frame_step?: number | null;
+        };
+        /** ReconstructionOut */
+        ReconstructionOut: {
+            /** Id */
+            id: number;
+            /** Track Id */
+            track_id: number;
+            /** Clip Id */
+            clip_id: string;
+            /** Status */
+            status: string;
+            /** Job Id */
+            job_id?: number | null;
+            /** Progress */
+            progress?: number | null;
+            /** Message */
+            message?: string | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Primary */
+            primary?: string | null;
+            /**
+             * Outputs
+             * @default []
+             */
+            outputs: components["schemas"]["ReconOutput"][];
+            /**
+             * Keyframes
+             * @default []
+             */
+            keyframes: components["schemas"]["ReconKeyframe"][];
+            /** Coverage Url */
+            coverage_url?: string | null;
+            /** Contact Sheet Url */
+            contact_sheet_url?: string | null;
+            /**
+             * Reconstruction
+             * @default {}
+             */
+            reconstruction: {
+                [key: string]: unknown;
+            };
+            /**
+             * Geometry
+             * @default {}
+             */
+            geometry: {
+                [key: string]: unknown;
+            };
+            /**
+             * Pose Bins
+             * @default {}
+             */
+            pose_bins: {
+                [key: string]: number;
+            };
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
         };
         /** ReviewIn */
         ReviewIn: {
@@ -1446,6 +2285,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** SignupIn */
+        SignupIn: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+            /**
+             * Role
+             * @default investigator
+             * @enum {string}
+             */
+            role: "investigator" | "admin";
         };
         /** TimemapIn */
         TimemapIn: {
@@ -1612,6 +2464,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Language
+             * @default en
+             * @enum {string}
+             */
+            language: "en" | "hi" | "raj";
         };
         /** UserPatch */
         UserPatch: {
@@ -1690,6 +2548,39 @@ export interface operations {
             };
         };
     };
+    signup_api_auth_signup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     me_api_auth_me_get: {
         parameters: {
             query?: never;
@@ -1708,6 +2599,249 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_preferences_api_auth_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguagePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_own_password_api_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_password_reset_request_api_auth_password_reset_requests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_password_reset_requests_api_auth_password_reset_requests_mine_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetRequestOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_password_reset_requests_api_admin_password_reset_requests_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetRequestOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_password_reset_request_api_admin_password_reset_requests__req_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                req_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetReviewIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_password_reset_request_api_admin_password_reset_requests__req_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                req_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetReviewIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetRequestOut"];
                 };
             };
             /** @description Validation Error */
@@ -3212,6 +4346,486 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconstruct_api_tracks__track_id__reconstruct_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                track_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReconstructIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconstructionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reconstructions_api_tracks__track_id__reconstructions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                track_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconstructionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reconstruction_api_reconstructions__recon_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                recon_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconstructionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_recon_keyframe_api_media_recon__recon_id__keyframe__index__get: {
+        parameters: {
+            query?: {
+                t?: string | null;
+            };
+            header?: never;
+            path: {
+                recon_id: number;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_recon_api_media_recon__recon_id___name__get: {
+        parameters: {
+            query?: {
+                t?: string | null;
+            };
+            header?: never;
+            path: {
+                recon_id: number;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clip_people_api_clips__clip_id__people_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                clip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    track_profile_api_tracks__track_id__profile_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                track_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redescribe_api_clips__clip_id__describe_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                clip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    appearance_search_api_appearance_search_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppearanceSearchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceSearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clip_episodes_api_clips__clip_id__episodes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                clip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    case_alerts_api_cases__case_id__alerts_get: {
+        parameters: {
+            query?: {
+                min_score?: number;
+                include_dismissed?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_episode_api_episodes__episode_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpisodeReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_person_api_media_person__track_id___index__get: {
+        parameters: {
+            query?: {
+                upper?: boolean;
+                t?: string | null;
+            };
+            header?: never;
+            path: {
+                track_id: number;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_scene_api_media_scene__episode_id___index__get: {
+        parameters: {
+            query?: {
+                t?: string | null;
+            };
+            header?: never;
+            path: {
+                episode_id: number;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

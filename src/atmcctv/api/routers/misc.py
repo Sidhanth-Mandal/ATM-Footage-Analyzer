@@ -1,6 +1,7 @@
 """Media (RBAC-checked, never a static mount), exports, jobs, audit."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Literal
 
@@ -9,7 +10,7 @@ from fastapi.responses import FileResponse
 from sqlmodel import Session, select
 
 from ... import audit, paths
-from ...db.models import AuditEvent, CandidateRow, Clip, Enhancement, Export, FaceRow, Job, Transaction, User
+from ...db.models import AuditEvent, CandidateRow, Clip, Enhancement, Export, FaceRow, Job, Transaction, User, VideoFaceSearch
 from ...db.session import write_session
 from .. import schemas as S
 from .. import serial
@@ -40,6 +41,21 @@ def media_face(face_id: int, kind: Literal["frame", "crop", "aligned"], u: User 
     f, _ = face_or_404(s, u, face_id)
     p = {"frame": f.frame_path, "crop": f.crop_path, "aligned": f.aligned_path}[kind]
     return _file(paths.absp(p), "image/jpeg" if kind == "frame" else "image/png")
+
+
+FACE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+@router.get("/media/face-search/{search_id}/{face_key}/{kind}", tags=["media"])
+def media_face_search(search_id: str, face_key: str, kind: Literal["crop", "aligned"],
+                      u: User = Depends(media_user), s: Session = Depends(get_db)):
+    vfs = s.get(VideoFaceSearch, search_id)
+    if not vfs or (vfs.case_id and not can_access_case(s, u, vfs.case_id)):
+        raise not_found("face search")
+    if not FACE_KEY_RE.match(face_key):
+        raise not_found("face")
+    p = paths.face_search_dir(search_id) / "faces" / f"{face_key}_{kind}.png"
+    return _file(p, "image/png")
 
 
 @router.get("/media/enhanced/{enh_id}", tags=["media"])

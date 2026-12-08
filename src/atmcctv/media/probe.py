@@ -18,8 +18,8 @@ from typing import Iterator
 import cv2
 import numpy as np
 
+from ..core.types import IngestError, IngestResult, ProbeResult
 from . import dvr
-from .types import IngestError, IngestResult, ProbeResult
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,14 @@ def _bin(name: str) -> str:
     if not p:
         raise FFmpegMissing(f"{name} not found on PATH")
     return p
+
+
+def ffmpeg_bin() -> str:
+    return _bin("ffmpeg")
+
+
+def ffprobe_bin() -> str:
+    return _bin("ffprobe")
 
 
 def sha256_file(path: Path, chunk: int = 1 << 20) -> str:

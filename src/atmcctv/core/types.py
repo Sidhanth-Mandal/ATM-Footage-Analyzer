@@ -149,7 +149,7 @@ class FaceObs:
     detview_corrected: bool = False
     frame_p95_luma: float = 0.0
     face_crop: np.ndarray | None = None  # square crop (+15%) for pose/parsing/attributes (original pixels)
-    head_crop: np.ndarray | None = None  # face box x2.2 for open-vocabulary headwear checks
+    head_crop: np.ndarray | None = None  # unused (headwear is described per person by the appearance stage)
     face_crop_origin: tuple[int, int] = (0, 0)  # (x0, y0) of face_crop in frame coordinates
     frame: np.ndarray | None = None      # full original frame; kept only for faces that may be selected
 

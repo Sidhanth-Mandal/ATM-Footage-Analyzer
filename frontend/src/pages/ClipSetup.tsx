@@ -3,23 +3,32 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { z } from "zod";
 import { fmtErr, get, put, post } from "../api/client";
-import type { AtmIn, AtmOut, ClipOut, TxnOut } from "../api/types";
+import type { AtmIn, AtmOut, ClipOut, EpisodeOut, JobOut, PersonOut, TxnOut } from "../api/types";
 import { useAuth } from "../auth";
+import { AttrChips, KeyframeStrip, RiskBadge } from "../components/appearance";
 import { AuthImg, fmtTime, StatusChip } from "../components/face";
 import { JobToasts } from "../components/jobs";
-import { Badge, Button, Card, cn, Details, ErrorBox, Input, KV, Label, link, Mono, PageHeader, Section, Select, Spinner } from "../components/ui";
+import { Badge, Button, buttonClass, Card, cn, Details, ErrorBox, Input, KV, Label, link, Mono, PageHeader, Section, Select, Spinner } from "../components/ui";
 import { CaseFrame, type Hint } from "../components/workflow";
+import { useI18n, type TranslationKey } from "../i18n";
 import { ROI_COLOR } from "../theme";
 
 type Pt = [number, number];
 const ROI_NAMES = ["keypad", "cash_slot", "card_slot", "atm_zone"] as const;
-const ROI_LABEL: Record<string, string> = { keypad: "keypad", cash_slot: "cash slot", card_slot: "card slot", atm_zone: "ATM zone", ocr: "timestamp" };
+const ROI_KEY: Record<string, TranslationKey> = {
+  keypad: "roiKeypad",
+  cash_slot: "roiCashSlot",
+  card_slot: "roiCardSlot",
+  atm_zone: "roiAtmZone",
+  ocr: "roiOcr",
+};
 
 /** Frame image with SVG overlay for polygon ROIs (normalised coords) and the OCR rectangle. */
 function RoiEditor({ clip, pts, rois, setRois, ocr, setOcr, editable }: {
   clip: ClipOut; pts: number; rois: Record<string, Pt[]>; setRois: (r: Record<string, Pt[]>) => void;
   ocr: number[] | null; setOcr: (r: number[] | null) => void; editable: boolean;
 }) {
+  const { t } = useI18n();
   const [active, setActive] = useState<string>("keypad");
   const [drag, setDrag] = useState<Pt | null>(null);
   const [cursor, setCursor] = useState<Pt | null>(null);
@@ -55,7 +64,7 @@ function RoiEditor({ clip, pts, rois, setRois, ocr, setOcr, editable }: {
     <div>
       {editable && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="mr-1 font-mono uppercase tracking-wide text-muted">Draw</span>
+          <span className="mr-1 font-mono uppercase tracking-wide text-muted">{t("drawLabel")}</span>
           {[...ROI_NAMES, "ocr"].map((n) => (
             <button
               key={n}
@@ -67,23 +76,23 @@ function RoiEditor({ clip, pts, rois, setRois, ocr, setOcr, editable }: {
               )}
             >
               <span className="mr-1.5 inline-block h-2 w-2 rounded-full ring-1 ring-line" style={{ background: ROI_COLOR[n] }} />
-              {n === "ocr" ? "timestamp overlay (drag a box)" : ROI_LABEL[n]}
+              {n === "ocr" ? t("roiOcrBtn") : t(ROI_KEY[n])}
               {n !== "ocr" && rois[n]?.length ? ` (${rois[n].length})` : ""}
             </button>
           ))}
           {active !== "ocr" && (
             <>
               <Button size="sm" variant="ghost" onClick={() => setRois({ ...rois, [active]: (rois[active] || []).slice(0, -1) })}>
-                Undo point
+                {t("undoPoint")}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setRois({ ...rois, [active]: [] })}>
-                Clear {ROI_LABEL[active]}
+                {t("clearRoi", { name: t(ROI_KEY[active]) })}
               </Button>
             </>
           )}
           {active === "ocr" && ocr && (
             <Button size="sm" variant="ghost" onClick={() => setOcr(null)}>
-              Clear box
+              {t("clearBox")}
             </Button>
           )}
         </div>
@@ -121,7 +130,7 @@ function RoiEditor({ clip, pts, rois, setRois, ocr, setOcr, editable }: {
             className="pointer-events-none absolute -translate-y-full rounded-sm bg-black/70 px-1 font-mono text-[10px]"
             style={{ left: `${l.at[0] * 100}%`, top: `${l.at[1] * 100}%`, color: ROI_COLOR[l.name] }}
           >
-            {ROI_LABEL[l.name]}
+            {t(ROI_KEY[l.name])}
           </span>
         ))}
       </div>
@@ -131,6 +140,7 @@ function RoiEditor({ clip, pts, rois, setRois, ocr, setOcr, editable }: {
 
 function AtmPanel({ clip, atm, pts }: { clip: ClipOut; atm: AtmOut | undefined; pts: number }) {
   const { can } = useAuth();
+  const { t } = useI18n();
   const qc = useQueryClient();
   const [rois, setRois] = useState<Record<string, Pt[]>>({});
   const [ocr, setOcr] = useState<number[] | null>(null);
@@ -149,7 +159,7 @@ function AtmPanel({ clip, atm, pts }: { clip: ClipOut; atm: AtmOut | undefined; 
       return put<AtmOut>(`/atms/${atm!.id}`, body);
     },
     onSuccess: () => {
-      setMsg("Saved. ROIs apply to every clip from this ATM; re-run linking by re-adding or re-mapping time.");
+      setMsg(t("atmSavedMsg"));
       qc.invalidateQueries({ queryKey: ["atms"] });
     },
     onError: (e) => setMsg(fmtErr(e)),
@@ -157,7 +167,7 @@ function AtmPanel({ clip, atm, pts }: { clip: ClipOut; atm: AtmOut | undefined; 
   const runOcr = useMutation({
     mutationFn: () => put<ClipOut>(`/clips/${clip.id}/timemap`, { method: "ocr", roi: ocr }),
     onSuccess: () => {
-      setMsg("OCR time mapping queued.");
+      setMsg(t("ocrQueuedMsg"));
       qc.invalidateQueries({ queryKey: ["jobs", clip.case_id] });
     },
     onError: (e) => setMsg(fmtErr(e)),
@@ -165,35 +175,33 @@ function AtmPanel({ clip, atm, pts }: { clip: ClipOut; atm: AtmOut | undefined; 
   const editable = !!atm && can("investigator");
   return (
     <Card
-      title={atm ? `ATM ${atm.atm_code}` : "Regions of interest"}
+      title={atm ? t("roiAtmTitle", { code: atm.atm_code }) : t("roiDefaultTitle")}
       actions={
         editable && (
           <>
-            <Select value={cam} onChange={(e) => setCam(e.target.value)} title="Camera type">
-              <option value="fascia">fascia camera (looks at the user)</option>
-              <option value="lobby">lobby / ceiling camera</option>
+            <Select value={cam} onChange={(e) => setCam(e.target.value)}>
+              <option value="fascia">{t("fasciaOption")}</option>
+              <option value="lobby">{t("lobbyOption")}</option>
             </Select>
             <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              Save ATM setup
+              {t("saveAtmSetup")}
             </Button>
           </>
         )
       }
     >
-      {!atm && <p className="mb-3 text-xs text-warn">This clip has no ATM assigned, so fascia defaults are used and ROIs cannot be stored. Choose an ATM at upload to use ROIs.</p>}
+      {!atm && <p className="mb-3 text-xs text-warn">{t("fasciaDefaultsWarn")}</p>}
       <RoiEditor clip={clip} pts={pts} rois={rois} setRois={setRois} ocr={ocr} setOcr={setOcr} editable={editable} />
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-        {editable && ocr && (
+        {editable && (
           <Button size="sm" variant="outline" onClick={() => runOcr.mutate()}>
-            Run OCR on timestamp box
+            {ocr ? t("runOcrBtn") : t("autoDetectTimeBtn")}
           </Button>
         )}
         {msg && <span className="text-muted">{msg}</span>}
       </div>
-      <Details label="how regions are used" className="mt-2">
-        <p className="text-muted">
-          Lobby cameras use the ATM zone (torso inside) and keypad / cash slot / card slot (wrist inside). Fascia cameras rank by near-field presence. Coordinates are stored normalised (0-1).
-        </p>
+      <Details label={t("howRegionsUsedLabel")} className="mt-2">
+        <p className="text-muted">{t("howRegionsUsedDesc")}</p>
       </Details>
     </Card>
   );
@@ -201,6 +209,7 @@ function AtmPanel({ clip, atm, pts }: { clip: ClipOut; atm: AtmOut | undefined; 
 
 function TimeMapPanel({ clip, tz }: { clip: ClipOut; tz: string }) {
   const { can } = useAuth();
+  const { t } = useI18n();
   const qc = useQueryClient();
   const tm: any = clip.timemap;
   const [start, setStart] = useState("");
@@ -217,34 +226,36 @@ function TimeMapPanel({ clip, tz }: { clip: ClipOut; tz: string }) {
     onError: (e) => setErr(fmtErr(e)),
   });
   const reads = (clip.timemap_reads || []) as any[];
-  const method = tm ? (tm.method === "ocr" ? "Set by OCR" : tm.method === "manual" ? "Set manually" : `Set from ${tm.method}`) : null;
+  const method = tm ? (tm.method === "ocr" ? t("setByOcr") : tm.method === "manual" ? t("setManually") : t("setFromMethod", { method: tm.method })) : null;
   return (
-    <Card title="Video time to bank time" description="The DVR clock in the video must line up with the bank journal clock.">
+    <Card title={t("videoTimeToBankTitle")} description={t("videoTimeToBankDesc")}>
       <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
-        {method ? <Badge tone="green">{method}</Badge> : <Badge tone="amber">Not set</Badge>}
-        <span className="text-muted">Clip starts at</span>
+        {method ? <Badge tone="green">{method}</Badge> : <Badge tone="amber">{t("notSetBadge")}</Badge>}
+        <span className="text-muted">{t("clipStartsAt")}</span>
         <span className="font-mono">{clip.start_wall?.replace("T", " ") || "-"}</span>
       </div>
       {can("investigator") && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label hint="DVR clock at the first frame">Manual start time</Label>
-            <div className="flex gap-2">
-              <Input type="datetime-local" step="1" value={start} onChange={(e) => setStart(e.target.value)} />
-              <Button disabled={!start || m.isPending} onClick={() => m.mutate({ method: "manual", start })}>
-                Set
-              </Button>
+        <div className={`grid gap-4 ${tm?.method === "ocr" ? "" : "sm:grid-cols-2"}`}>
+          {tm?.method !== "ocr" && (
+            <div>
+              <Label hint={t("manualStartHint")}>{t("manualStartTime")}</Label>
+              <div className="flex gap-2">
+                <Input type="datetime-local" step="1" value={start} onChange={(e) => setStart(e.target.value)} />
+                <Button disabled={!start || m.isPending} onClick={() => m.mutate({ method: "manual", start })}>
+                  {t("setBtn")}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
           <div>
-            <Label hint="DVR clock − bank journal clock, seconds">Clock offset</Label>
+            <Label hint={t("clockOffsetHint")}>{t("clockOffsetLabel")}</Label>
             <div className="flex gap-2">
               <Input type="number" step="0.1" value={offset} onChange={(e) => setOffset(e.target.value)} />
               <Button variant="outline" disabled={m.isPending || Number.isNaN(Number(offset))} onClick={() => m.mutate({ clock_offset_s: Number(offset) })}>
-                Save
+                {t("save")}
               </Button>
             </div>
-            <p className="mt-1.5 text-[11px] text-muted">Example: DVR shows 10:03:00 when the journal says 10:01:00 → +120.</p>
+            <p className="mt-1.5 text-[11px] text-muted">{t("clockOffsetExample")}</p>
           </div>
         </div>
       )}
@@ -252,17 +263,17 @@ function TimeMapPanel({ clip, tz }: { clip: ClipOut; tz: string }) {
       <Details className="mt-3">
         <KV
           items={[
-            ["Method", tm?.method || "not set"],
-            ["Model", tm ? <Mono>wall = {tm.a.toFixed(3)} + {tm.b.toFixed(6)} × pts</Mono> : "-"],
-            ["OCR inliers / residual", tm ? `${tm.inliers} / ${tm.residual_s.toFixed(2)} s` : "-"],
-            ["Notes", tm?.notes?.join("; ") || "-"],
-            ["Time zone", tz],
+            [t("methodLabel"), tm?.method || t("notSetWord")],
+            [t("modelLabel"), tm ? <Mono>wall = {tm.a.toFixed(3)} + {tm.b.toFixed(6)} × pts</Mono> : "-"],
+            [t("ocrInliersLabel"), tm ? `${tm.inliers} / ${tm.residual_s.toFixed(2)} s` : "-"],
+            [t("notesLabel"), tm?.notes?.join("; ") || "-"],
+            [t("timeZoneLabel"), tz],
           ]}
         />
         {!!reads.length && (
           <div className="mt-3">
             <div className="mb-1 font-mono text-[11px] uppercase tracking-wide text-muted">
-              OCR preview ({reads.filter((r) => r.parsed).length}/{reads.length} parsed)
+              {t("ocrPreview", { parsed: reads.filter((r) => r.parsed).length, total: reads.length })}
             </div>
             <table className="w-full">
               <tbody>
@@ -271,7 +282,7 @@ function TimeMapPanel({ clip, tz }: { clip: ClipOut; tz: string }) {
                     <td className="py-0.5 pr-2 font-mono">{fmtTime(r.pts)}</td>
                     <td className="pr-2 font-mono">{r.text || "∅"}</td>
                     <td className="pr-2 font-mono">{r.conf?.toFixed(2)}</td>
-                    <td>{r.parsed || <span className="text-err">unparsed</span>}</td>
+                    <td>{r.parsed || <span className="text-err">{t("unparsedWord")}</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -283,22 +294,36 @@ function TimeMapPanel({ clip, tz }: { clip: ClipOut; tz: string }) {
   );
 }
 
-const txnSchema = z.object({
-  txn_ref: z.string().max(64),
-  txn_time: z.string().min(1, "journal time required"),
-  amount: z.number().nonnegative().nullable(),
-  window_before_s: z.number().min(0).max(3600),
-  window_after_s: z.number().min(0).max(3600),
-});
+/** Default journal time: video clock at the first frame + 1 s, shifted to journal time by the clock offset. */
+function defaultTxnTime(clip: ClipOut): string {
+  const m = clip.start_wall?.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})/);
+  if (!m) return "";
+  const t = Date.parse(`${m[1]}T${m[2]}Z`) + (1 - (clip.clock_offset_s || 0)) * 1000;
+  return Number.isNaN(t) ? "" : new Date(Math.round(t / 1000) * 1000).toISOString().slice(0, 19);
+}
 
 function TransactionForm({ clip }: { clip: ClipOut }) {
+  const { t } = useI18n();
   const qc = useQueryClient();
-  const [f, setF] = useState({ txn_ref: "", txn_time: "", amount: "", window_before_s: "90", window_after_s: "30" });
+  const [f, setF] = useState({ txn_ref: "", txn_time: defaultTxnTime(clip), amount: "", window_before_s: "90", window_after_s: "30" });
   const [err, setErr] = useState<string | null>(null);
+  const touched = useRef(false);
+  const defTime = defaultTxnTime(clip);
+  useEffect(() => {
+    if (!touched.current) setF((p) => ({ ...p, txn_time: defTime }));
+  }, [defTime]);
+  const txnSchema = z.object({
+    txn_ref: z.string().max(64),
+    txn_time: z.string().min(1, t("errJournalTimeReq")),
+    amount: z.number().nonnegative().nullable(),
+    window_before_s: z.number().min(0).max(3600),
+    window_after_s: z.number().min(0).max(3600),
+  });
   const m = useMutation({
     mutationFn: (b: object) => post<TxnOut[]>(`/clips/${clip.id}/transactions`, [b]),
     onSuccess: () => {
-      setF({ ...f, txn_ref: "", txn_time: "", amount: "" });
+      touched.current = false;
+      setF({ ...f, txn_ref: "", txn_time: defTime, amount: "" });
       setErr(null);
       qc.invalidateQueries({ queryKey: ["clip-txns", clip.id] });
       qc.invalidateQueries({ queryKey: ["jobs", clip.case_id] });
@@ -320,48 +345,56 @@ function TransactionForm({ clip }: { clip: ClipOut }) {
   return (
     <form onSubmit={submit} className="grid grid-cols-2 gap-4 lg:grid-cols-6">
       <div>
-        <Label>Reference</Label>
-        <Input value={f.txn_ref} onChange={(e) => setF({ ...f, txn_ref: e.target.value })} placeholder="journal ref" />
+        <Label>{t("referenceLabel")}</Label>
+        <Input value={f.txn_ref} onChange={(e) => setF({ ...f, txn_ref: e.target.value })} placeholder={t("journalRefPlaceholder")} />
       </div>
       <div className="col-span-2">
-        <Label hint="bank journal clock, ATM time zone">Transaction time</Label>
-        <Input type="datetime-local" step="1" value={f.txn_time} onChange={(e) => setF({ ...f, txn_time: e.target.value })} />
+        <Label hint={t("txnTimeHint")}>{t("txnTimeLabel")}</Label>
+        <Input type="datetime-local" step="1" value={f.txn_time} onChange={(e) => { touched.current = true; setF({ ...f, txn_time: e.target.value }); }} />
       </div>
       <div>
-        <Label>Amount</Label>
+        <Label>{t("amountLabel")}</Label>
         <Input type="number" step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
       </div>
       <div>
-        <Label hint="s">Window before</Label>
+        <Label hint={t("secondsUnit")}>{t("windowBeforeLabel")}</Label>
         <Input type="number" value={f.window_before_s} onChange={(e) => setF({ ...f, window_before_s: e.target.value })} />
       </div>
       <div>
-        <Label hint="s">Window after</Label>
+        <Label hint={t("secondsUnit")}>{t("windowAfterLabel")}</Label>
         <Input type="number" value={f.window_after_s} onChange={(e) => setF({ ...f, window_after_s: e.target.value })} />
       </div>
       <div className="col-span-2 flex items-center gap-3 lg:col-span-6">
-        <Button disabled={m.isPending}>Add transaction and rank candidates</Button>
+        <Button disabled={m.isPending}>{t("addTxnAndRank")}</Button>
         {err && <span className="text-sm text-err">{err}</span>}
       </div>
     </form>
   );
 }
 
-function clipHint(clip: ClipOut, ready: boolean, txns: TxnOut[]): Hint {
-  if (!ready) return { text: clip.error ? "The video could not be prepared. See the error below." : "The video is still being prepared. This page updates by itself." };
-  if (!clip.timemap) return { text: "Set the time mapping below so video time matches the bank journal." };
-  if (clip.kind !== "transaction") return { text: "This gallery clip is set up. Index it for search from the case page." };
-  if (!txns.length) return { text: "Add the transaction below. The system then ranks who was at the machine." };
+function clipHint(clip: ClipOut, ready: boolean, txns: TxnOut[], t: (k: TranslationKey) => string): Hint {
+  if (!ready) return { text: clip.error ? t("clipHintNotReadyError") : t("clipHintNotReadyWait") };
+  if (!clip.timemap) return { text: t("clipHintNoTimemap") };
+  if (clip.kind !== "transaction") return { text: t("clipHintGallery") };
+  if (!txns.length) return { text: t("clipHintNoTxns") };
   const latest = [...txns].sort((a, b) => b.id - a.id)[0];
-  return { text: "Next: pick the customer for this transaction.", action: { label: "Pick the customer", to: `/transactions/${latest.id}` } };
+  return { text: t("clipHintNextPick"), action: { label: t("pickCustomerBtn"), to: `/transactions/${latest.id}` } };
 }
 
 export default function ClipSetup() {
   const { id = "" } = useParams();
   const { can } = useAuth();
+  const { t } = useI18n();
+  const qc = useQueryClient();
   const clipQ = useQuery({ queryKey: ["clip", id], queryFn: () => get<ClipOut>(`/clips/${id}`), refetchInterval: 3000 });
   const atms = useQuery({ queryKey: ["atms"], queryFn: () => get<AtmOut[]>("/atms") });
   const txns = useQuery({ queryKey: ["clip-txns", id], queryFn: () => get<TxnOut[]>(`/clips/${id}/transactions`), refetchInterval: 3000 });
+  const peopleQ = useQuery({ queryKey: ["clip-people", id], queryFn: () => get<PersonOut[]>(`/clips/${id}/people`), refetchInterval: 5000 });
+  const episodesQ = useQuery({ queryKey: ["clip-episodes", id], queryFn: () => get<EpisodeOut[]>(`/clips/${id}/episodes`), refetchInterval: 5000 });
+  const redescribe = useMutation({
+    mutationFn: () => post<JobOut>(`/clips/${id}/describe`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["jobs", clipQ.data?.case_id] }),
+  });
   const [pts, setPts] = useState(0);
   if (clipQ.isLoading) return <Spinner />;
   if (clipQ.error) return <ErrorBox error={clipQ.error} />;
@@ -370,68 +403,68 @@ export default function ClipSetup() {
   const dur = Number((clip.probe as any)?.analysis_duration || (clip.probe as any)?.duration_s || 0);
   const ready = !!clip.analysis_sha256;
   return (
-    <CaseFrame caseId={clip.case_id} current={clip.timemap ? 3 : 2} hint={clipHint(clip, ready, txns.data || [])}>
+    <CaseFrame caseId={clip.case_id} current={clip.timemap ? 3 : 2} hint={clipHint(clip, ready, txns.data || [], t)}>
       <PageHeader
         title={
           <>
             <span className="break-all">{clip.orig_name}</span> <StatusChip status={clip.status} />
           </>
         }
-        description="Set up this clip so the system can find who was at the machine."
+        description={t("clipSetupDesc")}
         meta={
-          <Details label="clip details">
+          <Details label={t("clipDetailsLabel")}>
             <KV
               items={[
-                ["Original SHA-256", <Mono>{clip.orig_sha256}</Mono>],
-                ["Analysis SHA-256", <Mono>{clip.analysis_sha256}</Mono>],
-                ["Proxy SHA-256", <Mono>{clip.proxy_sha256}</Mono>],
-                ["Decisions", ((clip.ingest as any)?.decisions || []).join("; ") || "-"],
-                ["Problems", ((clip.probe as any)?.problems || []).join("; ") || "none"],
-                ["Tracks", clip.n_tracks],
+                [t("origSha"), <Mono>{clip.orig_sha256}</Mono>],
+                [t("analysisSha"), <Mono>{clip.analysis_sha256}</Mono>],
+                [t("proxySha"), <Mono>{clip.proxy_sha256}</Mono>],
+                [t("decisionsLabel"), ((clip.ingest as any)?.decisions || []).join("; ") || "-"],
+                [t("problemsLabel"), ((clip.probe as any)?.problems || []).join("; ") || t("noneWord")],
+                [t("tracksLabel"), clip.n_tracks],
               ]}
             />
           </Details>
         }
       />
       {!ready ? (
-        <Card title="Preparing video">
-          {clip.error ? <ErrorBox error={`${(clip.error as any).code}: ${(clip.error as any).message}`} /> : <p className="text-sm text-muted">Waiting for ingest (probe, validation, normalisation, proxy)…</p>}
+        <Card title={t("preparingVideoTitle")}>
+          {clip.error ? <ErrorBox error={`${(clip.error as any).code}: ${(clip.error as any).message}`} /> : <p className="text-sm text-muted">{t("waitingForIngest")}</p>}
         </Card>
       ) : (
         <>
-          <Section title="1 · Regions of interest" description="Mark the keypad, cash slot and timestamp area. These are saved per ATM, so this is usually done once.">
+          <Section title={t("roiSectionTitle")} description={t("roiSectionDesc")}>
             <AtmPanel clip={clip} atm={atm} pts={pts} />
             <div className="flex items-center gap-3 text-xs">
-              <span className="font-mono text-muted">Frame at {fmtTime(pts)}</span>
-              <input type="range" aria-label="frame position" min={0} max={Math.max(0.1, dur - 0.05)} step={0.1} value={pts} onChange={(e) => setPts(Number(e.target.value))} className="flex-1" />
+              <span className="font-mono text-muted">{t("frameAt", { time: fmtTime(pts) })}</span>
+              <input type="range" aria-label={t("framePositionAria")} min={0} max={Math.max(0.1, dur - 0.05)} step={0.1} value={pts} onChange={(e) => setPts(Number(e.target.value))} className="flex-1" />
             </div>
           </Section>
-          <Section title="2 · Time mapping" description="Tell the system what the DVR clock showed, so a bank journal time can be found in the video.">
+          <Section title={t("timeMapSectionTitle")} description={t("timeMapSectionDesc")}>
             <TimeMapPanel clip={clip} tz={atm?.tz || "UTC"} />
           </Section>
         </>
       )}
       {clip.kind === "transaction" && (
-        <Section id="transactions" title="3 · Transactions" description="Enter the withdrawal from the bank journal. The system ranks the people near the machine at that time.">
+        <Section id="transactions" title={t("txnsSectionTitle")} description={t("txnsSectionDesc")}>
           <Card>
             {can("investigator") && <TransactionForm clip={clip} />}
             {!!txns.data?.length && (
               <ul className={cn("divide-y divide-line", can("investigator") && "mt-5 border-t border-line")}>
-                {txns.data.map((t) => (
-                  <li key={t.id} className="py-3 last:pb-0">
+                {txns.data.map((tItem) => (
+                  <li key={tItem.id} className="py-3 last:pb-0">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                      <Link className={`${link} font-medium`} to={`/transactions/${t.id}`}>
-                        {t.txn_ref || `#${t.id}`}
+                      <Link className={`${link} font-medium`} to={`/transactions/${tItem.id}`}>
+                        {tItem.txn_ref || `#${tItem.id}`}
                       </Link>
-                      <span className="font-mono text-xs">{t.txn_time_journal.replace("T", " ")}</span>
-                      <StatusChip status={t.status} />
+                      <span className="font-mono text-xs">{tItem.txn_time_journal.replace("T", " ")}</span>
+                      <StatusChip status={tItem.status} />
                     </div>
-                    {!!(t.notes as string[]).length && <div className="mt-1 text-xs text-warn">{(t.notes as string[]).join("; ")}</div>}
+                    {!!(tItem.notes as string[]).length && <div className="mt-1 text-xs text-warn">{(tItem.notes as string[]).join("; ")}</div>}
                     <Details>
                       <KV
                         items={[
-                          ["Video time", fmtTime(t.t_txn_pts)],
-                          ["Window", `−${t.window_before_s} / +${t.window_after_s} s`],
+                          [t("videoTimeLabel"), fmtTime(tItem.t_txn_pts)],
+                          [t("windowLabel"), `−${tItem.window_before_s} / +${tItem.window_after_s} s`],
                         ]}
                       />
                     </Details>
@@ -440,6 +473,81 @@ export default function ClipSetup() {
               </ul>
             )}
           </Card>
+        </Section>
+      )}
+      {(!!peopleQ.data?.length || !!episodesQ.data?.length) && (
+        <Section id="people" title={t("clipPeopleTitle", { n: peopleQ.data?.length ?? 0 })} description={t("clipPeopleDesc")}>
+          {!!peopleQ.data?.length && (
+            <Card
+              title={t("clipPeopleTitle", { n: peopleQ.data.length })}
+              actions={
+                can("investigator") && (
+                  <Button size="sm" variant="outline" disabled={redescribe.isPending} onClick={() => redescribe.mutate()}>
+                    {t("redescribeBtn")}
+                  </Button>
+                )
+              }
+            >
+              {redescribe.isSuccess && <div className="mb-3 text-xs text-ok">{t("redescribeQueued")}</div>}
+              {redescribe.error && <ErrorBox error={fmtErr(redescribe.error)} />}
+              <div className="grid gap-3 md:grid-cols-2">
+                {peopleQ.data.map((p) => (
+                  <div key={p.track_id} className="space-y-2 rounded-control border border-line bg-bg p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Link to={`/tracks/${p.track_id}/faces`} className={`${link} text-sm font-semibold`}>
+                          {t("personLower")} #{p.track_no}
+                        </Link>
+                        <StatusChip status={p.status} />
+                        <RiskBadge level={p.risk_level} score={p.risk_score} />
+                      </div>
+                      <span className="font-mono text-xs text-muted">{fmtTime(p.t_start)}–{fmtTime(p.t_end)}</span>
+                    </div>
+                    {p.summary && <p className="text-xs text-fg">{p.summary}</p>}
+                    <AttrChips attrs={p.attrs} flags={p.flags} />
+                    <KeyframeStrip keyframes={p.keyframes || []} sizeClass="h-20 w-14" />
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+          {!!episodesQ.data?.length && (
+            <Card
+              title={t("clipEpisodesTitle", { n: episodesQ.data.length })}
+              description={t("clipEpisodesDesc")}
+              actions={
+                <Link to={`/cases/${clip.case_id}/alerts`} className={buttonClass("outline", "sm")}>
+                  {t("alertsBtn")}
+                </Link>
+              }
+            >
+              <div className="space-y-3">
+                {episodesQ.data.map((ep) => (
+                  <div key={ep.id} className="space-y-2 rounded-control border border-line bg-bg p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <RiskBadge level={ep.risk_level} score={ep.risk_score} />
+                      <span className="font-mono text-xs text-muted">
+                        W{ep.idx} · {fmtTime(ep.t_start)}–{fmtTime(ep.t_end)}
+                      </span>
+                      {(ep.categories || []).map((c) => (
+                        <Badge key={c} tone="amber">
+                          {c.replaceAll("_", " ")}
+                        </Badge>
+                      ))}
+                    </div>
+                    {ep.reasoning && <p className="text-xs text-fg">{ep.reasoning}</p>}
+                    {!!(ep.snapshots || []).length && (
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {(ep.snapshots as any[]).slice(0, 4).map((s, i) => (
+                          <AuthImg key={i} path={s.url} className="aspect-video w-full rounded-control border border-line object-cover bg-black" />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
         </Section>
       )}
       <JobToasts caseId={clip.case_id} />

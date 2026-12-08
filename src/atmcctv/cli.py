@@ -31,7 +31,7 @@ def _pipeline(video: Path, out: Path, txn_time: str | None, offset: float, camer
     from .core.registry import get_registry
     from .core.report import write_report
     from .core.select import select_best
-    from .core.video import FrameSource, ingest
+    from .media.probe import FrameSource, ingest
     from .settings import get_config
 
     cfg = get_config()
@@ -111,21 +111,15 @@ def cmd_bench(a):
         "coarse_fps_sampled": dur * 5 / t["coarse_s"] if t.get("coarse_s") else None,
         "dense_fps": (rep.get("n_faces", 0) and (dur * fps) / t["dense_s"]) if t.get("dense_s") else None,
         "timings": t, "vram": rep.get("vram")}, indent=1))
-    # search latency over a synthetic 1,000-track index
+    # face search latency over the live Milvus index (read-only)
     import numpy as np
     from .core.index import FaceIndex
-    import tempfile
-    with tempfile.TemporaryDirectory() as d:
-        idx = FaceIndex(Path(d))
-        rng = np.random.default_rng(0)
-        faces = {i: v for i, v in enumerate(rng.normal(size=(5000, 512)).astype("float32"))}
-        faces = {k: v / np.linalg.norm(v) for k, v in faces.items()}
-        tmpls = {i: faces[i * 5] for i in range(1000)}
-        idx.add(faces, tmpls)
-        f2t = {k: k // 5 for k in faces}
-        t0 = time.perf_counter()
-        idx.search(faces[0], f2t)
-        print(json.dumps({"search_1000_tracks_ms": round((time.perf_counter() - t0) * 1000, 2)}))
+    idx = FaceIndex()
+    q = np.random.default_rng(0).normal(size=512).astype("float32")
+    t0 = time.perf_counter()
+    idx.search(q / np.linalg.norm(q), {})
+    print(json.dumps({"search_ms": round((time.perf_counter() - t0) * 1000, 2), "templates": idx.templates.ntotal,
+                      "faces": idx.faces.ntotal}))
 
 
 def cmd_init_db(a):

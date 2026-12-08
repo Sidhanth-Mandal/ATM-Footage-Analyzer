@@ -1,9 +1,16 @@
 """Drive the web UI through the demo flow and capture it frame by frame.
 
-Needs the API (8000), worker and Vite dev server (5173) running, an empty case list,
-and ATMCCTV_DEMO_USER / ATMCCTV_DEMO_PASSWORD in the environment (see run_with_env.ps1).
+Needs the API, worker and Vite dev server running, an empty database, and ATMCCTV_DEMO_USER /
+ATMCCTV_DEMO_PASSWORD in the environment. docs/demo/demo.mp4 was recorded on an isolated instance
+(data/_demo2: env.ps1, record.ps1, reset.ps1; API 8010, Milvus 19531) with a Vite dev server on 5180:
+a copy of frontend/vite.config.ts with port 5180 and the /api proxy target http://127.0.0.1:8010.
+The API's SigLIP text encoder is warmed before the worker starts (data/_demo2/warm_api.py): on a
+24 GB machine the worker, llama-server and Chrome otherwise leave too little memory for it.
 
-    powershell -File scripts\\demo\\run_with_env.ps1 .venv\\Scripts\\python.exe scripts\\demo\\record_demo.py
+    .venv\\Scripts\\python.exe scripts\\demo\\record_demo.py --base http://127.0.0.1:5180
+
+Before capturing, an earlier case (FIR-2026-1124, the ATM-01 sample clip) is created and indexed
+through the API, so the face search has a face database to search. That part is not filmed.
 
 Output: <out>/frames/*.jpg, <out>/timeline.json (frame times, speed-up ranges, captions).
 Then run build_demo.py to cut the MP4 and the voice-over script.
@@ -22,15 +29,21 @@ import time
 from pathlib import Path
 
 import pymupdf as fitz  # renders the downloaded PDF for the on-screen preview
+import requests
 from playwright.async_api import Locator, Page, async_playwright
 
-BASE = "http://127.0.0.1:5173"
 ROOT = Path(__file__).resolve().parents[2]
-SRC_VIDEOS = sorted((ROOT / "samples" / "Video Demo").glob("*.mp4"))  # 1st = transaction, 2nd = gallery
-# Friendly names shown in the UI (the originals are copied, not renamed).
-NAMES = ["ATM01_CAM02_2026-11-24_211915.mp4", "ATM02_CAM01_2026-11-24_213000.mp4"]
-CLIP1_START = "2026-11-24T21:19:14"   # DVR clock burned into the first frame of video 1
-TXN_TIME = "2026-11-24T21:19:20"      # bank journal time of the withdrawal
+BASE = "http://127.0.0.1:5173"
+
+# Main case: four consecutive one-minute exports of a real ATM lobby camera (burned-in DVR clock).
+RAW = ROOT / "PS04_demo_data" / "raw_videos" / "videos2"
+LOBBY = [RAW / f"rec_95817_43_3_continous_22092026_14{m}00_60_p1.mp4" for m in ("50", "51", "52", "53")]
+TXN_CLIP = LOBBY[2].name                   # 14:52 minute: the customer takes the cash
+TXN_TIME = "2026-09-22T14:52:45"           # bank journal time of the withdrawal
+# Face search: the two sample clips of the same man at two ATMs (frontal camera, searchable faces).
+SAMPLES = sorted((ROOT / "samples" / "Video Demo").glob("*.mp4"))
+SEED_NAME = "ATM01_CAM02_2026-11-24_211915.mp4"   # indexed in the earlier case before filming
+QUERY_NAME = "ATM02_CAM01_2026-11-24_213000.mp4"  # uploaded on camera to Face Search
 VIEW_W, VIEW_H, DPR = 1536, 864, 1.25  # -> 1920x1080 frames
 
 OVERLAY_JS = r"""
@@ -126,6 +139,9 @@ class Demo:
 
     async def stop_capture(self) -> None:
         await self.cdp.send("Page.stopScreencast")
+        self.save()
+
+    def save(self) -> None:
         (self.out / "timeline.json").write_text(json.dumps(
             {"frames": self.frames, "fast": self.fast, "captions": self.captions, "marks": self.marks}, indent=1))
 
@@ -163,6 +179,15 @@ class Demo:
         if not inview:
             await loc.evaluate("e => e.scrollIntoView({behavior: 'smooth', block: 'center'})")
             await self.wait(0.8)
+            if not await loc.evaluate("e => { const r = e.getBoundingClientRect(); "
+                                      "return r.top >= 0 && r.bottom <= innerHeight; }"):
+                await loc.scroll_into_view_if_needed()
+                await self.wait(0.3)
+
+    async def scroll_to(self, loc: Locator, block: str = "start") -> None:
+        await loc.wait_for(state="visible", timeout=60_000)
+        await loc.evaluate("(e, b) => e.scrollIntoView({behavior: 'smooth', block: b})", block)
+        await self.wait(0.9)
 
     async def move(self, x: float, y: float) -> None:
         dist = math.hypot(x - self.mx, y - self.my)
@@ -178,6 +203,12 @@ class Demo:
     async def point(self, loc: Locator, dx: float = 0.5, dy: float = 0.5) -> tuple[float, float]:
         await self.show(loc)
         b = await loc.bounding_box()
+        for _ in range(20):  # wait for smooth scrolling / layout to settle
+            await self.page.wait_for_timeout(120)
+            b2 = await loc.bounding_box()
+            if b2 and b and abs(b2["x"] - b["x"]) < 0.5 and abs(b2["y"] - b["y"]) < 0.5:
+                break
+            b = b2
         x, y = b["x"] + b["width"] * dx, b["y"] + b["height"] * dy
         await self.move(x, y)
         return x, y
@@ -203,8 +234,14 @@ class Demo:
         await loc.select_option(**kw)
         await self.wait(0.5)
 
+    async def upload(self, target: Locator, files: list[Path]) -> None:
+        await self.point(target)
+        async with self.page.expect_file_chooser() as fc:
+            await self.page.mouse.click(self.mx, self.my)
+        await (await fc.value).set_files([str(f) for f in files])
+
     # ---------- waiting (shown sped-up in the final cut) ----------
-    async def until(self, loc: Locator, label: str, timeout: float = 600, out_s: float = 2.5) -> None:
+    async def until(self, loc: Locator, label: str, timeout: float = 900, out_s: float = 2.5) -> None:
         t0 = time.time()
         deadline = t0 + timeout
         while True:
@@ -218,7 +255,7 @@ class Demo:
             await self.wait(0.5)
         self._record_wait(t0, label, out_s)
 
-    async def until_js(self, js: str, arg, label: str, timeout: float = 600, out_s: float = 2.5) -> None:
+    async def until_js(self, js: str, arg, label: str, timeout: float = 900, out_s: float = 2.5) -> None:
         t0 = time.time()
         while not await self.page.evaluate(js, arg):
             if time.time() > t0 + timeout:
@@ -226,11 +263,21 @@ class Demo:
             await self.wait(0.5)
         self._record_wait(t0, label, out_s)
 
+    async def images_loaded(self, timeout: float = 15) -> None:
+        """Give lazy media (authenticated <img> fetches) time to arrive; never fails the run."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if await self.page.evaluate("""() => [...document.images].filter(i => {
+                    const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; })
+                  .every(i => i.complete && i.naturalWidth > 0)"""):
+                return
+            await self.wait(0.3)
+
     def _record_wait(self, t0: float, label: str, out_s: float) -> None:
         t1 = time.time()
         if t1 - t0 > out_s + 1:
             self.fast.append({"start": t0 + 0.5, "end": t1 - 0.3, "out": out_s, "label": label})
-        print(f"  waited {t1 - t0:5.1f}s for {label}")
+        print(f"  waited {t1 - t0:5.1f}s for {label}", flush=True)
 
 
 async def render_pdf_viewer(pdf: Path, out_dir: Path) -> str:
@@ -254,15 +301,52 @@ async def render_pdf_viewer(pdf: Path, out_dir: Path) -> str:
     · Downloads</span></div><div class="pages">{pages}</div></body></html>"""
 
 
+def seed_face_db(api: str, user: str, pw: str, out: Path) -> None:
+    """Off camera: an earlier case with the ATM-01 sample clip, indexed for face search."""
+    s = requests.Session()
+    tok = s.post(f"{api}/auth/login", json={"username": user, "password": pw}, timeout=30)
+    tok.raise_for_status()
+    s.headers["Authorization"] = f"Bearer {tok.json()['access_token']}"
+    cases = s.get(f"{api}/cases", timeout=30).json()
+    if any(c["ref_no"] == "FIR-2026-0922" for c in cases):
+        raise SystemExit("FIR-2026-0922 already exists: reset the demo database before recording")
+    c = next((c for c in cases if c["ref_no"] == "FIR-2026-1124"), None)
+    if c is None:
+        c = s.post(f"{api}/cases", json={"ref_no": "FIR-2026-1124", "title": "Disputed withdrawal, ATM 01"},
+                   timeout=30).json()
+    if not s.get(f"{api}/cases/{c['id']}/clips", timeout=30).json():
+        src = out / "videos" / SEED_NAME
+        shutil.copyfile(SAMPLES[0], src)
+        with open(src, "rb") as f:
+            s.post(f"{api}/cases/{c['id']}/clips", files={"file": (SEED_NAME, f, "video/mp4")},
+                   timeout=120).raise_for_status()
+
+    def idle(limit: float = 600) -> None:
+        t0 = time.time()
+        while time.time() - t0 < limit:
+            js = s.get(f"{api}/cases/{c['id']}/jobs", timeout=30).json()
+            if time.time() - t0 > 4 and not any(j["status"] in ("queued", "running") for j in js):
+                return
+            time.sleep(2)
+        raise TimeoutError("seed case jobs")
+
+    idle()
+    clip = s.get(f"{api}/cases/{c['id']}/clips", timeout=30).json()[0]
+    if clip["status"] == "indexed":
+        print("seed case already indexed")
+        return
+    s.post(f"{api}/cases/{c['id']}/gallery/index", json={"clip_ids": [clip["id"]]}, timeout=30).raise_for_status()
+    idle()
+    print("seed case indexed:", c["ref_no"], clip["status"])
+
+
 async def run(out: Path, headed: bool) -> None:
     user, pw = os.environ["ATMCCTV_DEMO_USER"], os.environ["ATMCCTV_DEMO_PASSWORD"]
     tmp = out / "videos"
     tmp.mkdir(parents=True, exist_ok=True)
-    vids = []
-    for src, name in zip(SRC_VIDEOS[:2], NAMES):
-        dst = tmp / name
-        shutil.copyfile(src, dst)
-        vids.append(dst)
+    seed_face_db(f"{BASE}/api", user, pw, out)
+    query = tmp / QUERY_NAME
+    shutil.copyfile(SAMPLES[1], query)
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(channel="chrome", headless=not headed,
@@ -280,254 +364,303 @@ async def run(out: Path, headed: bool) -> None:
         await page.wait_for_load_state("networkidle")
         await d.start_capture()
         d.mark("start")
-
-        # ---- title ----
-        await d.card("Investigator demo", "ATM CCTV Detection",
-                     "From a disputed withdrawal to the customer's best face images, a court-ready evidence sheet, "
-                     "and the same person found in other footage.",
-                     "ATM CCTV Detection finds the person behind a disputed ATM withdrawal.",
-                     4.5)
-
-        # ---- login ----
-        await d.say("Sign in", "Investigators sign in with their own account. Every action is audit-logged.",
-                    "An investigator signs in. Every action is audit-logged.")
-        await d.type(page.locator('input[autocomplete="username"]'), user)
-        await d.type(page.locator('input[type="password"]'), pw, delay=25)
-        await d.click(page.get_by_role("button", name="Sign in"), 1.2)
-
-        # ---- create case ----
-        await d.say("1 · New case", "Open a case for the disputed withdrawal.",
-                    "First, we open a case for the disputed withdrawal.")
-        await d.click(page.get_by_role("button", name="New case"), 0.5)
-        await d.type(page.get_by_placeholder("e.g. FIR-2026-0412"), "FIR-2026-1124")
-        await d.type(page.get_by_placeholder("Disputed withdrawal, ATM 01"), "Disputed withdrawal, ATM 01")
-        await d.click(page.get_by_role("dialog").get_by_role("button", name="Create", exact=True), 1.0)
-        await page.wait_for_url("**/cases/*")
-        case_url = page.url
-
-        # ---- upload video 1 ----
-        await d.say("2 · Upload footage", "Upload the ATM camera clip as a <b>transaction clip</b>. "
-                    "The original is hashed and stored read-only.",
-                    "We upload the footage. The original is hashed and kept read-only.")
-        selects = page.locator("select")
-        await d.select(selects.nth(0), value="transaction")
-        await d.select(selects.nth(1), label="KAGGLE-ATM-01 · fascia")
-        drop = page.get_by_text("Drop video files here or click to choose")
-        await d.point(drop)
-        async with page.expect_file_chooser() as fc:
-            await page.mouse.click(d.mx, d.my)
-        await (await fc.value).set_files(str(vids[0]))
-        await d.wait(1.5)
-        await d.say("GPU processing", "The worker prepares the video and tracks every person on screen.",
-                    "The GPU worker prepares the video and tracks every person in it.")
-        row1 = page.locator("li.py-3", has_text=NAMES[0])
-        await d.until(row1, "clip row", out_s=1)
-        await d.point(row1, 0.6, 0.3)
-        await d.until(row1.get_by_text("People found"), "tracking video 1", out_s=3)
-        await d.wait(1.2)
-
-        # ---- set the time ----
-        await d.say("3 · Set the time", "Line up the DVR clock with the bank journal. "
-                    "The clip's first frame reads <b>21:19:14</b>.",
-                    "Next we set the time. The DVR clock in the first frame reads twenty-one nineteen fourteen.")
-        await d.click(row1.get_by_role("link", name="Set up"), 1.2)
-        frame = page.locator('img[src*="/frame"]').first
-        await d.until(frame, "clip frame", out_s=1)
-        await d.point(frame, 0.86, 0.08)
-        await d.wait(2.2)
-        start_in = page.locator('input[type="datetime-local"]').nth(0)
-        await d.fill(start_in, CLIP1_START)
-        await d.click(page.get_by_role("button", name="Set", exact=True), 0.6)
-        await d.until(page.get_by_text("Set manually"), "time mapping saved", out_s=1)
-        await d.point(page.get_by_text("Set manually"))
-        await d.wait(1.5)
-
-        # ---- transaction ----
-        await d.say("Bank journal", "Enter the withdrawal from the bank journal: <b>21:19:20</b>, amount 20,000.",
-                    "Then we enter the withdrawal from the bank journal: the time and the amount.")
-        await d.type(page.get_by_placeholder("journal ref"), "TXN-884120")
-        await d.fill(page.locator('input[type="datetime-local"]').nth(1), TXN_TIME)
-        await d.type(page.locator('input[type="number"][step="0.01"]'), "20000")
-        await d.click(page.get_by_role("button", name="Add transaction and rank candidates"), 0.8)
-        await d.until(page.get_by_text("Candidates ready"), "ranking", out_s=1.5)
-        await d.wait(0.8)
-
-        # ---- select the person ----
-        await d.click(page.get_by_role("link", name="Pick the customer").first, 1.0)
-        await d.say("4 · Pick the customer", "People near the machine at that moment are ranked. "
-                    "The investigator watches and decides.",
-                    "The system ranks everyone who was at the machine around that time. The investigator watches and decides.")
-        cand = page.locator('div[role="button"][aria-pressed]').first
-        await d.until(cand, "candidates", out_s=1)
-        await d.wait(0.8)
-        await d.click(cand, 0.6)
-        await page.evaluate("() => { const v = document.querySelector('video'); if (v) { v.muted = true; v.play(); } }")
-        await d.point(page.locator("video").first, 0.5, 0.45)
-        await d.wait(4.0)
-        await page.evaluate("() => document.querySelector('video')?.pause()")
-        await d.point(page.get_by_text("Who was on screen"))
-        await d.wait(1.5)
-        await d.click(page.get_by_role("button", name="Confirm person").first, 0.6)
-        await d.type(page.get_by_placeholder("e.g. only person at the keypad during the dispense"),
-                     "Only person at the machine during the dispense", delay=28)
-        await d.click(page.get_by_role("button", name="Confirm and extract faces"), 0.5)
-        await d.say("GPU processing", "Every frame of this person is scanned for faces and quality-scored.",
-                    "Every frame of that person is scanned and each face is scored.")
-        await d.wait(1.0)
-        await d.until_js("""() => location.pathname.endsWith('/faces')
-                              && !!document.querySelector('button[aria-label^="Open face"] img')""",
-                         None, "dense face extraction", out_s=2.5)
-        faces_url = page.url
-        await d.wait(0.8)
-
-        # ---- best images ----
-        await d.say("5 · Best images", "The clearest frames are picked automatically and graded A, B or C.",
-                    "The best face images are picked and graded automatically.")
-        await d.move(VIEW_W * 0.5, VIEW_H * 0.55)
-        await d.wait(2.0)
-        await d.click(page.get_by_role("button", name="Details", exact=True).first, 1.0)
-        await d.say("Quality details", "Each image keeps its full frame, timestamp and quality scores.",
-                    "Each image keeps the full frame, the exact time, and why it scored the way it did.")
-        await d.move(VIEW_W * 0.7, VIEW_H * 0.45)
-        await d.wait(3.5)
-        await d.click(page.locator('[aria-label="close"]').last, 0.6)
-
-        # ---- enhancement ----
-        await d.say("6 · Enhancement", "Make an enhanced copy for viewing. It is labelled and never used for matching.",
-                    "We can make an enhanced copy. It's labelled and never used for matching.")
-        await d.click(page.get_by_role("button", name="Enhance").first, 0.8)
-        dlg = page.get_by_role("dialog")
-        await d.select(dlg.locator("select"), value="clahe")
-        await d.click(dlg.get_by_role("button", name="Create enhanced copy"), 0.4)
-        await d.until(dlg.get_by_text("ENHANCED · NOT ORIGINAL"), "CLAHE enhance", out_s=1)
-        first_src = await dlg.locator('img[src*="/media/enhanced/"]').first.get_attribute("src")
-        await d.wait(2.0)
-        await d.say("6 · Enhancement", "GFPGAN face restoration runs on the GPU, flagged as generative.",
-                    "GFPGAN face restoration is also available, flagged as generative.")
-        await d.select(dlg.locator("select"), value="gfpgan_v1.4_onnx")
-        await d.click(dlg.get_by_role("button", name="Create enhanced copy"), 0.4)
-        await d.until_js("""(old) => [...document.querySelectorAll('[role=dialog] img[src*="/media/enhanced/"]')]
-                              .some(i => i.getAttribute('src') !== old && i.complete && i.naturalWidth > 0)""",
-                         first_src, "GFPGAN enhance", out_s=1.5)
-        await d.wait(3.0)
-        await d.click(dlg.locator('[aria-label="close"]'), 0.6)
-
-        # ---- export evidence ----
-        await d.say("7 · Evidence export", "Build a PDF evidence sheet with hashes for every image.",
-                    "Now we export the evidence: a PDF sheet, with a hash for every image.")
-        step7 = page.locator('a[title="Step 7: Export"]')
-        if await step7.count():
-            await d.click(step7, 1.0)
-        else:
-            await page.goto(f"{case_url}/export")
-        await d.until(page.get_by_role("button", name="Generate PDF"), "export page", out_s=1)
-        await d.click(page.get_by_label("Include enhanced images (separate, labelled section)"), 0.5)
-        await d.click(page.get_by_role("button", name="Generate PDF"), 0.5)
-        dl_link = page.get_by_role("link", name="Download PDF").first
-        await d.until(dl_link, "PDF export", out_s=1.5)
-        await d.wait(0.6)
-        href = await dl_link.get_attribute("href")
-        m = re.search(r"/exports/(\d+)/download", href or "")
-        pdf_name = f"evidence_{m.group(1)}.pdf" if m else "evidence.pdf"
-        downloads: list = []
-        ctx.on("page", lambda pg: pg.on("download", lambda dl: downloads.append(dl)))
-        await d.click(dl_link, 2.0)
-        pdf_path = out / "evidence.pdf"
-        if downloads:
-            await downloads[0].save_as(pdf_path)
-            pdf_name = downloads[0].suggested_filename or pdf_name
-        else:  # fall back to fetching the same URL
-            print("  no browser download event; fetching the PDF directly")
-            resp = await page.request.get(href if href.startswith("http") else BASE + href)
-            pdf_path.write_bytes(await resp.body())
-        for pg in ctx.pages[1:]:
-            await pg.close()
-        await page.bring_to_front()
-        pdf_html["html"] = (await render_pdf_viewer(pdf_path, out / "evidence_pages")).replace(
-            "<title>evidence.pdf", f"<title>{pdf_name}").replace("<b>evidence.pdf", f"<b>{pdf_name}")
-        await d.say("Downloaded evidence", f"<b>{pdf_name}</b>: case details, best frames, quality grades and "
-                    "SHA-256 hashes. Enhanced images sit in their own labelled section.",
-                    "Here's the downloaded sheet: the case, the best frames with grades and times, and the hashes.")
-        await page.goto(f"{BASE}/__evidence_preview")
-        await d.wait(3.0)
-        n_pages = len(list((out / "evidence_pages").glob("page_*.png")))
-        for _ in range(min(6, max(1, 2 * (n_pages - 1)))):
-            await page.evaluate("() => window.scrollBy({top: 540, behavior: 'smooth'})")
-            await d.wait(1.7)
-
-        # ---- video 2: face matching ----
-        await page.goto(case_url)
-        await d.say("8 · Face matching", "New footage: a different ATM, eleven minutes later. Upload it as a "
-                    "<b>gallery clip</b> to search.",
-                    "Next, face matching. We upload footage from another ATM as a gallery clip.")
-        selects = page.locator("select")
-        await d.until(selects.nth(0), "case page", out_s=1)
-        await d.select(selects.nth(0), value="gallery")
-        await d.select(selects.nth(1), label="KAGGLE-ATM-01 · fascia")
-        drop = page.get_by_text("Drop video files here or click to choose")
-        await d.point(drop)
-        async with page.expect_file_chooser() as fc:
-            await page.mouse.click(d.mx, d.my)
-        await (await fc.value).set_files(str(vids[1]))
-        await d.wait(1.5)
-        await d.say("GPU processing", "Every face in the new clip is indexed for search.",
-                    "Every face in the new clip is indexed for search.")
-        row2 = page.locator("li.py-3", has_text=NAMES[1])
-        await d.until(row2.get_by_text("Searchable"), "gallery indexing", out_s=3)
-        await d.wait(1.2)
-
-        await page.goto(faces_url)
-        await d.say("8 · Face matching", "Select the customer's best searchable faces and search the other clips.",
-                    "Back on the customer's faces, we select the best ones and search the other clips.")
-        await d.until(page.locator('button[aria-label^="Open face"]'), "faces page", out_s=1)
-        await d.wait(1.0)
-        labels = await page.evaluate("""() => [...document.querySelectorAll('input[aria-label^="select face"]')]
-            .filter(cb => [...cb.closest('div.rounded-card').querySelectorAll('span')]
-                          .some(s => s.textContent.trim() === 'Searchable'))
-            .map(cb => cb.getAttribute('aria-label')).slice(0, 3)""")
-        if not labels:
-            raise RuntimeError("no searchable faces on the customer's track")
-        for lab in labels:
-            await d.click(page.locator(f'input[aria-label="{lab}"]'), 0.3)
-        await d.click(page.get_by_role("button", name="Search other clips with"), 1.0)
-        await page.wait_for_url("**/search/*")
-        await d.until(page.get_by_text("Search results"), "search results", out_s=1)
-        await d.say("Match found", "The same person is found in the second clip. "
-                    "A score is a lead for a human to verify, never an identification.",
-                    "The same person turns up in the second clip. A score is a lead to check, never an identification.")
-        hit = page.get_by_role("button", name="Play at moment").first
-        await d.point(page.get_by_text("Searched with"))
-        await d.wait(1.5)
-        await d.point(page.get_by_text("Strong matches"))
-        await d.wait(1.5)
-        if await hit.count():
-            await d.click(hit, 0.5)
-            await d.wait(3.5)
-            await d.click(page.get_by_role("dialog").locator('[aria-label="close"]'), 0.6)
-            await d.say("Human review", "The investigator confirms the match, with a note, for the export.",
-                        "The investigator confirms the match, with a note, for the export.")
-            await d.type(page.get_by_placeholder("review note").first, "Same face and jacket, ATM-02 at 21:30", delay=28)
-            await d.click(page.get_by_role("button", name="Possible match: confirm").first, 1.0)
-            await d.wait(2.0)
-        else:
-            print("  WARNING: no match hits to show")
-            await d.wait(3.0)
-
-        await page.evaluate("() => window.__demo.caption('', '')")
-        await d.card("ATM CCTV Detection", "Customer found. Evidence ready.",
-                     "Case · Upload · Time sync · Pick the customer · Best faces · Enhance · Export · Face search",
-                     "From one disputed withdrawal to verified evidence, in a few minutes.", 4.5)
-        d.mark("end")
-        await d.stop_capture()
-        await browser.close()
+        try:
+            await flow(d, page, ctx, out, user, pw, query, pdf_html)
+        finally:
+            d.mark("end")
+            await d.stop_capture()
+            await browser.close()
     print(f"frames: {len(d.frames)}  fast ranges: {len(d.fast)}  captions: {len(d.captions)}")
+
+
+async def flow(d: Demo, page: Page, ctx, out: Path, user: str, pw: str, query: Path, pdf_html: dict) -> None:
+    # ---- title ----
+    await d.card("Investigator demo", "ATM CCTV Detection",
+                 "From a disputed withdrawal to the customer's face images and a court-ready evidence sheet. "
+                 "New: DVR clock read by OCR, clothing search, and face search across every case.",
+                 "ATM CCTV Detection finds the person behind a disputed ATM withdrawal.", 5.0)
+
+    # ---- login ----
+    await d.say("Sign in", "Investigators sign in with their own account. Every action is audit-logged.",
+                "An investigator signs in. Every action is audit-logged.")
+    await d.type(page.locator('input[autocomplete="username"]'), user)
+    await d.type(page.locator('input[type="password"]'), pw, delay=25)
+    await d.click(page.get_by_role("button", name="Sign in", exact=True), 1.2)
+
+    # ---- create case ----
+    await d.say("1 · New case", "Open a case for the disputed withdrawal.",
+                "First, we open a case for the disputed withdrawal.")
+    await d.click(page.get_by_role("button", name="New case"), 0.5)
+    await d.type(page.get_by_placeholder("e.g. FIR-2026-0412"), "FIR-2026-0922")
+    await d.type(page.get_by_placeholder("Disputed withdrawal, case 01"), "Disputed withdrawal, lobby ATM 42019")
+    await d.click(page.get_by_role("dialog").get_by_role("button", name="Create", exact=True), 1.0)
+    await page.wait_for_url("**/cases/*")
+    case_url = page.url
+
+    # ---- upload the real lobby footage ----
+    await d.say("2 · Upload footage", "Real lobby camera footage: four one-minute DVR exports, uploaded together. "
+                "Originals are hashed and stored read-only.",
+                "We upload real lobby footage: four one-minute exports from the DVR, all at once.")
+    await d.upload(page.get_by_text("Drop video files here or click to choose"), LOBBY)
+    await d.wait(1.5)
+    await d.say("GPU processing", "Each clip is prepared, its burned-in DVR clock is read by OCR, "
+                "and every person is tracked.",
+                "Each clip is prepared, its DVR clock is read, and every person is tracked.")
+    rows = page.locator("#footage li.py-3")
+    await d.until(rows.nth(3), "clip rows", out_s=1)
+    await d.point(rows.nth(1), 0.55, 0.4)
+    await d.until_js("""() => [...document.querySelectorAll('#footage li.py-3')]
+                          .filter(li => li.innerText.includes('Time set')).length >= 4""",
+                     None, "OCR time mapping x4", out_s=2.5)
+
+    # ---- time from OCR ----
+    await d.say("3 · Time from the video", "No typing: OCR read the clock burned into each clip, so every clip "
+                "already shows <b>Time set</b>.",
+                "No typing this time. OCR reads the clock burned into the picture, so every clip already has its time.")
+    await d.point(page.get_by_text("Time set", exact=True).first)
+    await d.wait(1.2)
+    row = page.locator("#footage li.py-3", has_text=TXN_CLIP)
+    await d.click(row.get_by_role("button", name="Show details"), 0.8)
+    await d.point(row.get_by_text("Time map"), 0.5, 0.5)
+    await d.wait(2.2)
+    await d.until_js("""() => [...document.querySelectorAll('#footage li.py-3')]
+                          .filter(li => li.innerText.includes('People found')).length >= 4""",
+                     None, "tracking x4", out_s=2.5)
+    await d.wait(0.6)
+    await d.click(row.get_by_role("link", name="Set up"), 1.2)
+    frame = page.locator('img[src*="/frame"]').first
+    await d.until(frame, "clip frame", out_s=1)
+    await d.say("3 · Time from the video", "The clip's first frame reads <b>22-09-2026 14:52:02</b>. "
+                "OCR read 10 of 10 clock samples, within 0.3 s.",
+                "The first frame reads fourteen fifty-two and two seconds. OCR read ten of ten samples, within a third of a second.")
+    await d.point(frame, 0.1, 0.035)
+    await d.wait(2.4)
+    tm_card = page.get_by_text("Video time to bank time")
+    await d.scroll_to(tm_card, "start")
+    await d.point(page.get_by_text("Set by OCR", exact=True))
+    await d.wait(1.2)
+    await d.click(page.get_by_role("button", name="Show details", exact=True).first, 0.8)
+    await d.point(page.get_by_text("OCR inliers / residual"), 0.5, 0.5)
+    await d.wait(2.6)
+
+    # ---- transaction ----
+    await d.say("Bank journal", "Enter the withdrawal from the bank journal: <b>14:52:45</b>, amount 10,000.",
+                "Then we enter the withdrawal from the bank journal: the time and the amount.")
+    await d.type(page.get_by_placeholder("journal ref"), "TXN-552917")
+    await d.fill(page.locator('input[type="datetime-local"]').first, TXN_TIME)
+    await d.type(page.locator('input[type="number"][step="0.01"]'), "10000")
+    await d.click(page.get_by_role("button", name="Add transaction and rank candidates"), 0.8)
+    await d.say("GPU processing", "While the people are ranked, a vision-language model describes what each one "
+                "is wearing, for the clothing search later.",
+                "While the people are ranked, a vision-language model describes what each person is wearing.")
+    await d.until(page.get_by_text("Candidates ready"), "ranking", out_s=1.5)
+    # let the describe jobs finish so their progress cards (bottom right) do not cover the page
+    await d.until_js("() => !document.querySelector('div.fixed.bottom-4.right-4')", None,
+                     "describe jobs", out_s=3)
+    await d.wait(0.8)
+
+    # ---- pick the customer ----
+    await d.click(page.get_by_role("link", name="TXN-552917").first, 1.0)
+    await d.say("4 · Pick the customer", "People near the machine at that moment are ranked. "
+                "The investigator watches and decides.",
+                "The system ranks everyone who was at the machine around that time. The investigator watches and decides.")
+    cand = page.locator('div[role="button"][aria-pressed]').first
+    await d.until(cand, "candidates", out_s=1)
+    await d.wait(0.8)
+    await d.click(cand, 0.6)
+    await page.evaluate("() => { const v = document.querySelector('video'); if (v) { v.muted = true; v.play(); } }")
+    await d.point(page.locator("video").first, 0.5, 0.45)
+    await d.wait(4.0)
+    await page.evaluate("() => document.querySelector('video')?.pause()")
+    await d.point(page.get_by_text("Who was on screen"))
+    await d.wait(1.5)
+    await d.click(page.get_by_role("button", name="Confirm person").first, 0.6)
+    await d.type(page.get_by_placeholder("e.g. only person at the keypad during the dispense"),
+                 "At the machine and took the cash at 14:52:45", delay=28)
+    await d.click(page.get_by_role("button", name="Confirm and extract faces"), 0.5)
+    await d.say("GPU processing", "Every frame of this person is scanned for faces and quality-scored.",
+                "Every frame of that person is scanned and each face is scored.")
+    await d.wait(1.0)
+    await d.until_js("""() => location.pathname.endsWith('/faces')
+                          && !!document.querySelector('button[aria-label^="Face "] img')""",
+                     None, "dense face extraction", out_s=2.5)
+    await d.wait(0.8)
+
+    # ---- best images ----
+    await d.say("5 · Best images", "The clearest frames are picked and graded. From a ceiling camera they grade C: "
+                "kept as evidence, but not used for face search.",
+                "The best face images are picked and graded. From a ceiling camera they grade C, so they are kept as evidence but not used for search.")
+    await d.move(VIEW_W * 0.5, VIEW_H * 0.55)
+    await d.wait(3.0)
+    await d.click(page.get_by_role("button", name="details", exact=True).first, 1.0)
+    await d.say("Quality details", "Each image keeps its full frame, timestamp, quality scores and flags.",
+                "Each image keeps the full frame, the exact time, and why it scored the way it did.")
+    await d.move(VIEW_W * 0.7, VIEW_H * 0.45)
+    await d.wait(3.5)
+    await d.click(page.locator('[aria-label="close"]').last, 0.6)
+
+    # ---- enhancement ----
+    await d.say("6 · Enhancement", "Make an enhanced copy for viewing. It is labelled and never used for matching.",
+                "We can make an enhanced copy. It's labelled and never used for matching.")
+    await d.click(page.get_by_role("button", name="Enhance…").first, 0.8)
+    dlg = page.get_by_role("dialog")
+    await d.select(dlg.locator("select"), value="clahe")
+    await d.click(dlg.get_by_role("button", name="Create enhanced copy"), 0.4)
+    await d.until(dlg.get_by_text("ENHANCED · NOT ORIGINAL"), "CLAHE enhance", out_s=1)
+    first_src = await dlg.locator('img[src*="/media/enhanced/"]').first.get_attribute("src")
+    await d.wait(2.0)
+    await d.say("6 · Enhancement", "GFPGAN face restoration runs on the GPU, flagged as generative.",
+                "GFPGAN face restoration is also available, flagged as generative.")
+    await d.select(dlg.locator("select"), value="gfpgan_v1.4_onnx")
+    await d.click(dlg.get_by_role("button", name="Create enhanced copy"), 0.4)
+    await d.until_js("""(old) => [...document.querySelectorAll('[role=dialog] img[src*="/media/enhanced/"]')]
+                          .some(i => i.getAttribute('src') !== old && i.complete && i.naturalWidth > 0)""",
+                     first_src, "GFPGAN enhance", out_s=1.5)
+    await d.wait(3.0)
+    await d.click(dlg.locator('[aria-label="close"]'), 0.6)
+
+    # ---- export evidence ----
+    await d.say("7 · Evidence export", "Build a PDF evidence sheet with hashes for every image.",
+                "Now we export the evidence: a PDF sheet, with a hash for every image.")
+    await page.goto(f"{case_url}/export")
+    await d.until(page.get_by_role("button", name="Generate PDF"), "export page", out_s=1)
+    await d.wait(1.0)
+    await d.click(page.get_by_label("Include enhanced images (separate, labelled section)"), 0.5)
+    await d.click(page.get_by_role("button", name="Generate PDF"), 0.5)
+    dl_link = page.get_by_role("link", name="Download PDF").first
+    await d.until(dl_link, "PDF export", out_s=1.5)
+    await d.wait(0.6)
+    href = await dl_link.get_attribute("href")
+    m = re.search(r"/exports/(\d+)/download", href or "")
+    pdf_name = f"evidence_{m.group(1)}.pdf" if m else "evidence.pdf"
+    downloads: list = []
+    ctx.on("page", lambda pg: pg.on("download", lambda dl: downloads.append(dl)))
+    page.on("download", lambda dl: downloads.append(dl))
+    await d.click(dl_link, 2.0)
+    pdf_path = out / "evidence.pdf"
+    if downloads:
+        await downloads[0].save_as(pdf_path)
+        pdf_name = downloads[0].suggested_filename or pdf_name
+    else:  # fall back to fetching the same URL
+        print("  no browser download event; fetching the PDF directly")
+        resp = await page.request.get(href if href.startswith("http") else BASE + href)
+        pdf_path.write_bytes(await resp.body())
+    for pg in ctx.pages[1:]:
+        await pg.close()
+    await page.bring_to_front()
+    pdf_html["html"] = (await render_pdf_viewer(pdf_path, out / "evidence_pages")).replace(
+        "<title>evidence.pdf", f"<title>{pdf_name}").replace("<b>evidence.pdf", f"<b>{pdf_name}")
+    await d.say("Downloaded evidence", f"<b>{pdf_name}</b>: case details, OCR time mapping, best frames, quality "
+                "grades and SHA-256 hashes. Enhanced images sit in their own labelled section.",
+                "Here's the downloaded sheet: the case, the time mapping, the best frames with grades, and the hashes.")
+    await page.goto(f"{BASE}/__evidence_preview")
+    await d.wait(3.0)
+    n_pages = len(list((out / "evidence_pages").glob("page_*.png")))
+    for _ in range(min(6, max(1, 2 * (n_pages - 1)))):
+        await page.evaluate("() => window.scrollBy({top: 540, behavior: 'smooth'})")
+        await d.wait(1.7)
+
+    # ---- clothing descriptions ----
+    await page.goto(case_url)
+    await d.until(page.locator("#footage li.py-3", has_text=TXN_CLIP), "case page", out_s=1)
+    row = page.locator("#footage li.py-3", has_text=TXN_CLIP)
+    await d.click(row.get_by_role("link", name="Set up"), 1.0)
+    people = page.locator("#people")
+    await d.until(people, "people section", out_s=1)
+    await d.say("8 · Clothing search", "Every tracked person was described by Qwen3-VL: clothing, colours, "
+                "carried items, with body keyframes.",
+                "New: every tracked person has a description of what they wear, with body keyframes.")
+    await d.scroll_to(people, "start")
+    await d.images_loaded()
+    await d.move(VIEW_W * 0.45, VIEW_H * 0.5)
+    await d.wait(3.5)
+    await page.mouse.wheel(0, 380)
+    await d.wait(2.5)
+
+    await d.click(page.locator('nav[aria-label="Main"]').get_by_role("link", name="People Search"), 1.0)
+    await d.say("8 · Clothing search", "Search people by what they wear, across all footage. "
+                "Here: <b>dark blue shirt</b>.",
+                "So we can search people by what they wear, across all the footage. Here, dark blue shirt.")
+    q = page.get_by_placeholder("e.g. blue shirt, backpack, white t-shirt blue jeans, helmet")
+    await d.type(q, "dark blue shirt", delay=60)
+    await d.click(page.get_by_role("button", name="Search", exact=True), 0.5)
+    stats = page.get_by_text(re.compile(r"matches out of \d+ people"))
+    await d.until(stats, "people search 1", out_s=1)
+    await d.images_loaded()
+    await d.say("8 · Clothing search", "The customer in the dark blue shirt is found in <b>all four minutes</b> "
+                "of footage, ranked by colour, garment and description.",
+                "The customer in the dark blue shirt turns up in all four minutes of footage.")
+    await d.point(page.get_by_text("Parsed filters:"), 0.5, 0.5)
+    await d.wait(1.5)
+    await d.point(stats)
+    await d.wait(1.2)
+    await d.move(VIEW_W * 0.5, VIEW_H * 0.6)
+    await d.wait(2.0)
+    for _ in range(2):
+        await page.mouse.wheel(0, 420)
+        await d.wait(1.6)
+    await page.evaluate("() => window.scrollTo({top: 0, behavior: 'smooth'})")
+    await d.wait(1.0)
+    await d.say("8 · Clothing search", "Another person waiting in the queue: <b>grey vest</b>.",
+                "Another person in the queue: grey vest.")
+    await d.click(q, 0.2)
+    await q.fill("")
+    await q.press_sequentially("grey vest", delay=60)
+    await d.wait(0.3)
+    await d.click(page.get_by_role("button", name="Search", exact=True), 0.5)
+    await d.until_js("""() => [...document.querySelectorAll('span')].some(s => s.textContent.trim() === 'vest')""",
+                     None, "people search 2", out_s=1)
+    await d.images_loaded()
+    await d.wait(1.0)
+    await d.move(VIEW_W * 0.5, VIEW_H * 0.6)
+    await d.wait(2.0)
+    await d.click(page.get_by_role("button", name="Show Score breakdown").first, 0.6)
+    await d.wait(2.2)
+    await page.mouse.wheel(0, 420)
+    await d.wait(1.8)
+
+    # ---- face search ----
+    await d.click(page.locator('nav[aria-label="Main"]').get_by_role("link", name="Face Search"), 1.0)
+    await d.say("9 · Face search", "New footage from another ATM. Upload it: faces are extracted and matched "
+                "against <b>every indexed face in every case</b>.",
+                "New: face search. Footage from another ATM arrives. We upload it, and every face in it is matched against every case.")
+    await d.until(page.get_by_text("Drop a video file here or click to upload"), "face search page", out_s=1)
+    await d.wait(1.0)
+    await d.upload(page.get_by_text("Drop a video file here or click to upload"), [query])
+    await d.wait(1.0)
+    await d.say("GPU processing", "Tracking, face quality scoring and AdaFace embedding run on the GPU.",
+                "The video is tracked, faces are scored, and each one is embedded.")
+    await d.until(page.get_by_text(re.compile(r"Milvus DB: \d+ faces")), "video face search", out_s=2.5)
+    await d.images_loaded()
+    await d.wait(0.8)
+    await d.say("Match found", "The same man is found at ATM 01 in an earlier case, as a <b>strong</b> match. "
+                "A score is a lead to verify, never an identification.",
+                "The same man turns up at ATM 01 in an earlier case. A score is a lead to check, never an identification.")
+    await d.point(page.get_by_text("Extracted best faces").first, 0.3, 0.5)
+    await d.wait(1.5)
+    await d.point(page.get_by_text(re.compile(r"· Strong$")).first)
+    await d.wait(2.0)
+    await d.point(page.get_by_text("Related top faces").first, 0.3, 0.5)
+    await d.wait(1.5)
+    play = page.get_by_role("button", name="Play at moment").first
+    await d.click(play, 0.5)
+    await d.wait(4.0)
+    await d.click(page.get_by_role("dialog").locator('[aria-label="close"]'), 0.6)
+
+    await page.evaluate("() => window.__demo.caption('', '')")
+    await d.card("ATM CCTV Detection", "Customer found. Evidence ready.",
+                 "Case · Upload · OCR time · Pick the customer · Best faces · Enhance · Export · "
+                 "Clothing search · Face search",
+                 "From one disputed withdrawal to evidence and leads across all footage, in a few minutes.", 4.5)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(Path(os.environ.get("TEMP", "/tmp")) / "atmdemo" / "rec"))
+    ap.add_argument("--base", default=BASE)
     ap.add_argument("--headed", action="store_true")
     a = ap.parse_args()
+    BASE = a.base.rstrip("/")
     out = Path(a.out)
     if out.exists():
         shutil.rmtree(out)

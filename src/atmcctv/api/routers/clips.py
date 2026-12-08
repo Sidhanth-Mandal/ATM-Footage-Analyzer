@@ -12,7 +12,7 @@ from ...core import timemap as tmap
 from ...core.linking import near
 from ...core.persons import load_tracks
 from ...core.types import TimeMap
-from ...core.video import FrameSource
+from ...media.probe import FrameSource
 from ...db.models import Atm, BehaviourEvent, Clip, Track, Transaction, User
 from ...db.session import write_session
 from ...queue import enqueue
@@ -79,9 +79,9 @@ def put_timemap(clip_id: str, body: S.TimemapIn, u: User = Depends(investigator)
             if not c.analysis_path:
                 raise APIError(409, "NOT_INGESTED", "clip is not ingested yet")
             if body.method == "ocr":
-                if not body.roi or len(body.roi) != 4:
-                    raise APIError(400, "MISSING_ROI", "OCR needs roi [x0,y0,x1,y1] (normalised)")
-                if atm:
+                if body.roi is not None and len(body.roi) != 4:
+                    raise APIError(400, "BAD_ROI", "roi must be [x0,y0,x1,y1] (normalised)")
+                if body.roi and atm:
                     atm.ocr_roi_json = body.roi
             j = enqueue(s, "timemap", {"clip_id": c.id, "roi": body.roi if body.method == "ocr" else None,
                                        "only": True, "force": True}, case_id=c.case_id, user_id=u.id)

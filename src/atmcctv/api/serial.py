@@ -5,13 +5,38 @@ from sqlmodel import Session, func, select
 
 from ..core.timemap import from_epoch
 from ..db.models import (
-    Atm, CandidateRow, Case, CaseMember, Clip, Enhancement, Export, FaceRow, Job, Track, Transaction, User,
+    Atm, CandidateRow, Case, CaseMember, Clip, Enhancement, Export, FaceRow, Job, PasswordResetRequest, Track,
+    Transaction, User, UserPreference,
 )
 from . import schemas as S
 
 
-def user(u: User) -> S.UserOut:
-    return S.UserOut(id=u.id, username=u.username, role=u.role, is_active=u.is_active, created_at=u.created_at)
+def user(u: User, s: Session | None = None) -> S.UserOut:
+    lang = "en"
+    if s is not None and u.id is not None:
+        pref = s.get(UserPreference, u.id)
+        if pref and pref.language in ("en", "hi", "raj"):
+            lang = pref.language
+    return S.UserOut(id=u.id, username=u.username, role=u.role, is_active=u.is_active, created_at=u.created_at,
+                     language=lang)
+
+
+def password_reset_request(s: Session, r: PasswordResetRequest) -> S.PasswordResetRequestOut:
+    u = s.get(User, r.user_id)
+    rev = s.get(User, r.reviewed_by) if r.reviewed_by else None
+    return S.PasswordResetRequestOut(
+        id=r.id,
+        user_id=r.user_id,
+        username=u.username if u else f"user#{r.user_id}",
+        user_role=u.role if u else "investigator",
+        reason=r.reason,
+        status=r.status,
+        admin_note=r.admin_note,
+        reviewed_by=r.reviewed_by,
+        reviewed_by_username=rev.username if rev else None,
+        created_at=r.created_at,
+        reviewed_at=r.reviewed_at,
+    )
 
 
 def case(s: Session, c: Case) -> S.CaseOut:

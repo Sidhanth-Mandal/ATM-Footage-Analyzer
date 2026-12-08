@@ -187,17 +187,6 @@ def _parse_batch(registry, crops: list[np.ndarray], batch: int) -> list[np.ndarr
     return masks
 
 
-def _attrib_batch(registry, crops: list[np.ndarray], batch: int) -> list[dict]:
-    m = registry.attrib()
-    blobs = [m.preprocess(c) for c in crops]
-    outs = registry.run_batched(m.session, m.input_name, m.output_names, blobs, batch)
-    res = []
-    for o in outs:
-        le, ri, eg, mask, sg = np.asarray(o, float).ravel().tolist()[:5]
-        res.append({"left_eye_open": le, "right_eye_open": ri, "eyeglasses": eg, "mask": mask, "sunglasses": sg})
-    return res
-
-
 def _pose(registry, crops: list[np.ndarray]) -> list[tuple[float, float, float]]:
     m = registry.head_pose()
     out = []
@@ -209,7 +198,7 @@ def _pose(registry, crops: list[np.ndarray]) -> list[tuple[float, float, float]]
 
 def score_faces(obs: list[FaceObs], registry, cfg, progress: Callable[[float, str], None] | None = None
                 ) -> list[ScoredFace]:
-    """Measure, flag and grade every observation. YOLOE headwear checks run on the top-N afterwards."""
+    """Measure, flag and grade every observation (accessories are described per person in appearance/)."""
     if not obs:
         return []
     batch = int(cfg.dense.batch)
@@ -219,9 +208,8 @@ def score_faces(obs: list[FaceObs], registry, cfg, progress: Callable[[float, st
         crops = [o.face_crop for o in chunk]
         fq = _fiqa_batch(registry, [o.aligned for o in chunk], batch)
         masks = _parse_batch(registry, crops, batch)
-        attrs = _attrib_batch(registry, crops, batch)
         poses = _pose(registry, crops)
-        for o, q, mk, at, (yaw, pitch, roll) in zip(chunk, fq, masks, attrs, poses):
+        for o, q, mk, (yaw, pitch, roll) in zip(chunk, fq, masks, poses):
             lmk_crop = o.lmk5 - np.array(o.face_crop_origin, np.float32)
             pm = parse_measures(mk, o.face_crop, lmk_crop)
             iod = float(np.linalg.norm(o.lmk5[1] - o.lmk5[0]))
@@ -229,18 +217,9 @@ def score_faces(obs: list[FaceObs], registry, cfg, progress: Callable[[float, st
             raw = {"yaw": yaw, "pitch": pitch, "roll": roll, "iod_px": iod, "lap_var": laplacian_var(o.aligned),
                    "mean_luma": pm["mean_luma"], "clip_frac": pm["clip_frac"], "lr_ratio": pm["lr_ratio"],
                    "visible_frac": vis, "fiqa_raw": q, "parse_unreliable": float(pm["parse_unreliable"])}
-            fl = flagmod.basic_flags(raw, pm, at, o, cfg)
+            fl = flagmod.basic_flags(raw, pm, o, cfg)
             qr = finalize(raw, fl, cfg, touches_edge=o.touches_edge, head_out_of_frame=o.head_out_of_frame)
-            out.append(ScoredFace(o, qr, at, pm))
+            out.append(ScoredFace(o, qr, {}, pm))
         if progress:
             progress(min(0.99, (i0 + len(chunk)) / len(obs)), f"scored {i0 + len(chunk)}/{len(obs)} faces")
-    if bool(cfg.flags.use_yoloe):
-        try:
-            flagmod.yoloe_flags(out, registry, cfg)
-        except Exception as e:  # open-vocab checks are advisory; never fail the job for them
-            log.warning("YOLOE headwear check skipped: %s", e)
-    # re-finalise after YOLOE flags (searchable depends on flags)
-    for sf in out:
-        sf.q = finalize(sf.q.raw, sf.q.flags, cfg, touches_edge=sf.obs.touches_edge,
-                        head_out_of_frame=sf.obs.head_out_of_frame)
     return out

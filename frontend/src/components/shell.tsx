@@ -1,7 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import { get } from "../api/client";
+import type { PasswordResetRequestOut } from "../api/types";
 import { useAuth } from "../auth";
-import { cn } from "./ui";
+import { useI18n } from "../i18n";
+import { Badge, cn } from "./ui";
 
 /** Routes that belong to a case; they keep the "Cases" link highlighted. */
 const CASE_PREFIXES = ["/cases", "/clips", "/transactions", "/tracks", "/search"];
@@ -13,7 +17,11 @@ function NavItem({ to, active, children }: { to: string; active: boolean; childr
     <NavLink
       to={to}
       aria-current={active ? "page" : undefined}
-      className={cn("relative flex items-center rounded-control px-3 py-2 text-sm transition-colors", focus, active ? "bg-raised font-medium text-accent" : "text-muted hover:bg-raised/60 hover:text-fg")}
+      className={cn(
+        "relative flex items-center justify-between gap-2 rounded-control px-3 py-2 text-sm transition-colors",
+        focus,
+        active ? "bg-raised font-medium text-accent" : "text-muted hover:bg-raised/60 hover:text-fg",
+      )}
     >
       {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent" />}
       {children}
@@ -23,38 +31,61 @@ function NavItem({ to, active, children }: { to: string; active: boolean; childr
 
 export function Sidebar() {
   const { user, logout, can } = useAuth();
+  const { t, roleLabel } = useI18n();
   const { pathname } = useLocation();
   const inCase = CASE_PREFIXES.some((p) => pathname.startsWith(p));
+  const isAdmin = can("admin");
+
+  const pendingQ = useQuery({
+    queryKey: ["admin-reset-requests", "pending"],
+    queryFn: () => get<PasswordResetRequestOut[]>("/admin/password-reset-requests?status=pending"),
+    enabled: isAdmin,
+    refetchInterval: 15000,
+  });
+  const pendingCount = pendingQ.data?.length ?? 0;
+
   return (
     <aside className="fixed inset-y-0 left-0 z-20 flex w-56 flex-col border-r border-line bg-surface">
       <Link to="/cases" className={cn("block px-5 pb-6 pt-6", focus)}>
-        <div className="text-base font-semibold tracking-tight text-fg">ATM CCTV</div>
-        <div className="font-mono text-[11px] uppercase tracking-widest text-muted">Face leads</div>
+        <div className="text-base font-semibold tracking-tight text-fg">{t("brandTitle")}</div>
+        <div className="font-mono text-[11px] uppercase tracking-widest text-muted">{t("brandSubtitle")}</div>
       </Link>
-      <nav aria-label="Main" className="flex flex-col gap-1 px-3">
+      <nav aria-label={t("mainNavAria")} className="flex flex-col gap-1 px-3">
         <NavItem to="/cases" active={inCase}>
-          Cases
+          <span>{t("navCases")}</span>
         </NavItem>
-        <NavItem to="/atms" active={pathname.startsWith("/atms")}>
-          ATMs
+        <NavItem to="/face-search" active={pathname.startsWith("/face-search")}>
+          <span>{t("navFaceSearch")}</span>
         </NavItem>
-        {can("admin") && (
-          <NavItem to="/admin" active={pathname.startsWith("/admin")}>
-            Admin
-          </NavItem>
+        <NavItem to="/people" active={pathname.startsWith("/people")}>
+          <span>{t("navPeopleSearch")}</span>
+        </NavItem>
+        {isAdmin && (
+          <>
+            <NavItem to="/admin" active={pathname === "/admin"}>
+              <span>{t("navAdmin")}</span>
+            </NavItem>
+            <NavItem to="/admin/requests" active={pathname.startsWith("/admin/requests")}>
+              <span>{t("navRequests")}</span>
+              {pendingCount > 0 && <Badge tone="amber">{pendingCount}</Badge>}
+            </NavItem>
+          </>
         )}
+        <NavItem to="/settings" active={pathname.startsWith("/settings")}>
+          <span>{t("navSettings")}</span>
+        </NavItem>
       </nav>
       <div className="mt-auto space-y-3 border-t border-line p-4">
-        <p role="note" className="rounded-control border border-warn/30 bg-warn/10 p-3 text-xs leading-snug text-warn">
-          Results are candidate leads and require human verification.
-        </p>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-sm font-medium">{user?.username}</div>
-            <div className="font-mono text-[11px] uppercase tracking-wide text-muted">{user?.role}</div>
+            <div className="font-mono text-[11px] uppercase tracking-wide text-muted">{roleLabel(user?.role)}</div>
           </div>
-          <button onClick={logout} className={cn("rounded-control px-2.5 py-1.5 text-xs text-muted hover:bg-raised hover:text-fg", focus)}>
-            Log out
+          <button
+            onClick={logout}
+            className={cn("rounded-control px-2.5 py-1.5 text-xs text-muted hover:bg-raised hover:text-fg", focus)}
+          >
+            {t("logout")}
           </button>
         </div>
       </div>

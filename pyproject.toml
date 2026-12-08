@@ -15,7 +15,9 @@ dependencies = [
   "av",
   "opencv-python",
   "numpy",
-  "faiss-cpu",
+  "pymilvus[milvus-lite]==3.0.3",
+  "milvus-lite==3.2.2",   # named explicitly: the pymilvus extra is skipped on Windows
+  "transformers>=4.49",   # SigLIP 2 appearance embeddings
   "fastapi",
   "uvicorn[standard]",
   "sqlmodel",

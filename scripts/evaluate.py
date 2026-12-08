@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 
 def eval_ingest(formats: Path) -> bool:
-    from atmcctv.core.video import ingest
+    from atmcctv.media.probe import ingest
     from atmcctv.settings import get_config
 
     cfg = get_config()
@@ -52,7 +52,7 @@ def eval_timemap_synthetic() -> bool:
     """Burn a known timestamp into a clip, run OCR fitting, compare to the truth."""
     from atmcctv.core import timemap as tmap
     from atmcctv.core.registry import ModelRegistry
-    from atmcctv.core.video import FrameSource
+    from atmcctv.media.probe import FrameSource
     from atmcctv.settings import get_config
 
     cfg = get_config()

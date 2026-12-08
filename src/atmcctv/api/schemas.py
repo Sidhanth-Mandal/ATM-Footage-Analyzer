@@ -7,6 +7,7 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 Role = Literal["viewer", "investigator", "admin"]
+Language = Literal["en", "hi", "raj"]
 
 
 class ErrorOut(BaseModel):
@@ -39,12 +40,51 @@ class UserOut(BaseModel):
     role: Role
     is_active: bool
     created_at: datetime
+    language: Language = "en"
+
+
+class LanguagePatch(BaseModel):
+    language: Language
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=10, max_length=256)
+
+
+class PasswordResetRequestIn(BaseModel):
+    new_password: str = Field(min_length=10, max_length=256)
+    reason: str = Field(default="", max_length=500)
+
+
+class PasswordResetReviewIn(BaseModel):
+    admin_note: str = Field(default="", max_length=500)
+
+
+class PasswordResetRequestOut(BaseModel):
+    id: int
+    user_id: int
+    username: str
+    user_role: Role
+    reason: str
+    status: Literal["pending", "approved", "rejected"]
+    admin_note: Optional[str] = None
+    reviewed_by: Optional[int] = None
+    reviewed_by_username: Optional[str] = None
+    created_at: datetime
+    reviewed_at: Optional[datetime] = None
 
 
 class UserIn(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=10, max_length=256)
     role: Role = "investigator"
+
+
+class SignupIn(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=10, max_length=256)
+    role: Literal["investigator", "admin"] = "investigator"
 
 
 class UserPatch(BaseModel):
@@ -383,3 +423,162 @@ class VerifyOut(BaseModel):
     first_bad_id: Optional[int]
     reason: Optional[str] = None
     head: Optional[str] = None
+
+
+# ------------------------------------------------------------------ whole-person appearance & episode alerts
+
+class KeyframeOut(BaseModel):
+    index: int
+    pts: float
+    wall_time: Optional[str] = None
+    tier: Optional[str] = None
+    url: str
+    upper_url: Optional[str] = None
+
+
+class PersonOut(BaseModel):
+    track_id: int
+    track_no: int
+    clip_id: str
+    clip_name: str
+    case_id: str
+    t_start: float
+    t_end: float
+    wall_start: Optional[str] = None
+    status: str
+    visibility: Optional[str] = None
+    spectral: Optional[str] = None
+    summary: Optional[str] = None
+    attrs: dict = {}
+    flags: list[str] = []
+    keyframes: list[KeyframeOut] = []
+    risk_level: Optional[str] = None
+    risk_score: Optional[int] = None
+    episode_id: Optional[int] = None
+
+
+class AppearanceSearchIn(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+    case_id: Optional[str] = None          # None = every case the user can access
+    clip_ids: Optional[list[str]] = None
+    top_k: int = Field(default=30, ge=1, le=200)
+    min_score: float = Field(default=0.30, ge=0.0, le=1.0)
+    suspicious_only: bool = False
+
+
+class AppearanceHitOut(PersonOut):
+    score: float
+    parts: dict = {}
+    matched: list[str] = []
+
+
+class AppearanceSearchOut(BaseModel):
+    query: str
+    parsed: dict
+    searched: int
+    hits: list[AppearanceHitOut]
+    took_ms: float
+
+
+class EpisodeOut(BaseModel):
+    id: int
+    clip_id: str
+    clip_name: str
+    case_id: str
+    idx: int
+    t_start: float
+    t_end: float
+    wall_start: Optional[str] = None
+    status: str
+    risk_score: int
+    risk_level: str
+    is_suspicious: bool
+    categories: list[str] = []
+    transaction_behavior: Optional[str] = None
+    reasoning: Optional[str] = None
+    telemetry: dict = {}
+    tamper: list = []
+    snapshots: list[dict] = []
+    people: list[PersonOut] = []
+    review: Optional[str] = None
+    reviewed_by: Optional[int] = None
+    reviewed_at: Optional[datetime] = None
+    note: Optional[str] = None
+
+
+class EpisodeReviewIn(BaseModel):
+    decision: Literal["confirmed", "dismissed"]
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+# ------------------------------------------------------------------ standalone video face search
+
+class VideoFaceMatchFaceOut(BaseModel):
+    face_id: int
+    score: Optional[float] = None
+    pts: float
+    wall_time: Optional[str] = None
+    total: float
+    grade: str
+    flags: list[str] = []
+    crop_url: str
+    aligned_url: str
+    frame_url: Optional[str] = None
+
+
+class VideoFaceMatchTrackOut(BaseModel):
+    track_id: int
+    track_no: int
+    clip_id: str
+    clip_name: str
+    case_id: str
+    case_ref: str = ""
+    case_title: str = ""
+    score: float
+    band: str
+    template_sim: Optional[float] = None
+    top3_mean: Optional[float] = None
+    faces: list[VideoFaceMatchFaceOut] = []
+
+
+class VideoQueryFaceOut(BaseModel):
+    key: str
+    pts: float
+    total: float
+    grade: str
+    searchable: bool
+    flags: list[str] = []
+    crop_url: str
+    aligned_url: str
+
+
+class VideoQueryTrackOut(BaseModel):
+    track_no: int
+    source: str
+    t_start: float
+    t_end: float
+    faces_scored: int = 0
+    searchable_count: int = 0
+    skipped_reason: Optional[str] = None
+    best_faces: list[VideoQueryFaceOut] = []
+    matches: list[VideoFaceMatchTrackOut] = []
+
+
+class VideoFaceSearchOut(BaseModel):
+    id: str
+    orig_name: str
+    size: int
+    case_id: Optional[str] = None
+    status: str
+    job_id: Optional[int] = None
+    progress: float = 0.0
+    message: str = ""
+    error: Optional[str] = None
+    created_at: datetime
+    finished_at: Optional[datetime] = None
+    bands: dict[str, float] = {}
+    calibrated: bool = False
+    index_faces: int = 0
+    index_templates: int = 0
+    elapsed_s: Optional[float] = None
+    tracks: list[VideoQueryTrackOut] = []
