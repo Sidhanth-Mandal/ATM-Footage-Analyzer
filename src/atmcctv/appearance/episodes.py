@@ -50,6 +50,22 @@ def track_kinematics(t: PersonTrack, cfg) -> tuple[float, list[str]]:
     return round(ratio, 3), flags
 
 
+def crouch_ratio(t: PersonTrack) -> float:
+    """Fraction of samples whose box is less than 1.15x as tall as wide (crouching or bent over the machine).
+
+    Descriptive only: it does not raise a flag or change the risk score (teammate v5 behaviour).
+    """
+    if not t.samples:
+        return 0.0
+    hits = 0
+    for s in t.samples:
+        bw = max(1.0, float(s.bbox[2] - s.bbox[0]))
+        bh = max(1.0, float(s.bbox[3] - s.bbox[1]))
+        if bh / bw < 1.15:
+            hits += 1
+    return round(hits / len(t.samples), 3)
+
+
 def _near(s, cam: str, W: int, H: int, rois: dict, cfg) -> bool:
     """Near the machine: the ATM-zone ROI when drawn, else a tall box (same rule as fascia linking)."""
     from ..core.linking import near
@@ -121,7 +137,12 @@ def telemetry(
     flags: set[str] = set()
     for t in inside:
         r, f = track_kinematics(t, cfg)
-        per_track[t.track_id] = {"hands_near_head": r, "flags": f, "dwell_s": round(t.duration, 1)}
+        per_track[t.track_id] = {
+            "hands_near_head": r,
+            "crouch_ratio": crouch_ratio(t),
+            "flags": f,
+            "dwell_s": round(t.duration, 1),
+        }
         flags.update(f)
     if pair_together >= crowd_min and max_ppl >= 2:
         flags.add("MULTI_PERSON_CROWDING")

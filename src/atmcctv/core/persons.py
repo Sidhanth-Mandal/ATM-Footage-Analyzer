@@ -63,7 +63,15 @@ def presence_windows(
     Returns the intervals in which somebody is visible, padded and merged. Stage 2 (the tracked pose and
     face pass) only runs inside these. Boxes that never move (people printed on wall posters) are ignored.
     When `extras` is given it receives `tamper` (camera obstruction events) and `ghosts` (static boxes).
+
+    `coarse.presence` picks the finder: `motion` (default, `core.presence`: the detector only runs on frames
+    with motion or a periodic heartbeat) or `scan` (below: the detector runs on every frame at prescan_fps).
     """
+    if str(cfg.coarse.get("presence", "motion")) == "motion":
+        from .presence import motion_presence_windows
+
+        return motion_presence_windows(src, registry, cfg, progress, t0, t1, extras)
+
     from .bodycap import TamperMonitor, is_ghost_box, static_ghosts
 
     model = registry.person_pose()
@@ -426,6 +434,7 @@ def coarse_pass(
         "tamper": extras["tamper"],
         "static_ghosts": extras["ghosts"],
         "ghost_tracks_dropped": n_ghost,
+        "presence": str(cfg.coarse.get("presence", "motion")) if two_stage else None,
     }
     if capture is not None:
         capture["body"] = crops

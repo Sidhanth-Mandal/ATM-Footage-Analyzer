@@ -290,7 +290,11 @@ def h_describe(payload: dict, ctx) -> dict:
             ratio, kflags = E.track_kinematics(kin_t, cfg) if kin_t else (0.0, [])
             p.attrs_json, p.vlm_json, p.spectral = a, raw, spectral
             p.flags_json = sorted(set(P.flags_of(a) + kflags))
-            p.kinematics_json = {"hands_near_head": ratio, "dwell_s": round(kin_t.duration, 1) if kin_t else None}
+            p.kinematics_json = {
+                "hands_near_head": ratio,
+                "crouch_ratio": E.crouch_ratio(kin_t) if kin_t else None,
+                "dwell_s": round(kin_t.duration, 1) if kin_t else None,
+            }
             p.summary = a.get("summary") or P.summary_line(a) or None
             p.search_text = P.search_text(a)
             p.status = "described" if raw else "failed"
