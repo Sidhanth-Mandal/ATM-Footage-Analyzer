@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from ... import audit, paths
 from ...core.linking import near
 from ...core.persons import load_tracks
-from ...db.models import Atm, CandidateRow, Clip, Enhancement, FaceRow, Track, Transaction, User, now
+from ...db.models import Atm, CandidateRow, Clip, Enhancement, FaceRow, Track, User, now
 from ...db.session import write_session
 from ...queue import enqueue
 from ...settings import get_config

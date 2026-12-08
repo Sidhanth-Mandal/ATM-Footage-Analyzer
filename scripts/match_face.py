@@ -33,7 +33,6 @@ from atmcctv.db.models import Case, Clip, FaceRow, Track  # noqa: E402
 from atmcctv.db.session import read_session  # noqa: E402
 from atmcctv.settings import get_config  # noqa: E402
 
-
 BAND_COLORS = {
     "strong": (34, 197, 94),
     "possible": (234, 179, 8),

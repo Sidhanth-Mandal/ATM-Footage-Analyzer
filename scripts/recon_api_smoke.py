@@ -43,6 +43,7 @@ def main() -> None:
     else:  # local dev fallback: sign a short-lived token for the first admin with the server's own secret
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
         from sqlmodel import select
+
         from atmcctv.api.auth import create_token
         from atmcctv.db.models import User
         from atmcctv.db.session import read_session

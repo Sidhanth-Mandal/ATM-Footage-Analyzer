@@ -74,6 +74,7 @@ def requeue_stale() -> int:
 def check_index() -> None:
     """Rebuild the Milvus face collections from DB embeddings if missing or inconsistent."""
     import numpy as np
+
     from .db.models import FaceRow, Template
     from .db.session import read_session
 

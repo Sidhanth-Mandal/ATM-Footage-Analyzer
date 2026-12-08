@@ -142,9 +142,9 @@ def eval_labels(labels_p: Path) -> None:
                 sel = [
                     f.pts
                     for f in s.exec(
-                        select(FaceRow).where(FaceRow.track_id == t.chosen_track_id, FaceRow.selected == True)
+                        select(FaceRow).where(FaceRow.track_id == t.chosen_track_id, FaceRow.selected == True)  # noqa: E712
                     ).all()
-                ]  # noqa: E712
+                ]
                 overlaps.append(sum(any(abs(p - q) <= 0.5 for q in sel) for p in lab["best_pts"]))
     if tot:
         print(f"linking top-1: {hit}/{tot} = {hit / tot:.0%} (acceptance >= 90%)")

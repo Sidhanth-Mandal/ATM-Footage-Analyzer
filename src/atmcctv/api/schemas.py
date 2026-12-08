@@ -11,12 +11,6 @@ Role = Literal["viewer", "investigator", "admin"]
 Language = Literal["en", "hi", "raj"]
 
 
-class ErrorOut(BaseModel):
-    code: str
-    message: str
-    details: dict = {}
-
-
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)

@@ -29,11 +29,10 @@ from .core.faces import dense_pass
 from .core.index import FaceIndex
 from .core.linking import score_tracks
 from .core.persons import coarse_pass, load_tracks, save_tracks
-from .core.quality import score_faces
+from .core.quality import prefilter, score_with_oom_retry
 from .core.report import to_jsonable, write_report
 from .core.select import select_best
 from .core.types import PersonTrack, ScoredFace, TimeMap
-from .media.probe import FrameSource, ingest, sha256_file
 from .db.models import (
     Atm,
     BehaviourEvent,
@@ -49,6 +48,7 @@ from .db.models import (
     Track,
     Transaction,
 )
+from .media.probe import FrameSource, ingest, sha256_file
 from .settings import Cfg, config_hash
 
 log = logging.getLogger(__name__)
@@ -246,14 +246,6 @@ def _crop_origin(o) -> tuple[int, int]:
     x0, y0, x1, y1 = [float(v) for v in o.bbox]
     w, h = x1 - x0, y1 - y0
     return max(0, int(x0 - 0.25 * w)), max(0, int(y0 - 0.25 * h))
-
-
-def _prefilter(obs: list, n: int) -> list:
-    if len(obs) <= n:
-        return obs
-    key = [o.det_conf * min(60.0, float(np.linalg.norm(o.lmk5[1] - o.lmk5[0]))) for o in obs]
-    keep = sorted(np.argsort(key)[::-1][:n])
-    return [obs[i] for i in keep]
 
 
 def _delete_faces(s: Session, track: Track, purpose: str | None = None) -> list[int]:
@@ -789,8 +781,8 @@ def h_dense(payload: dict, ctx: Ctx) -> dict:
     with _clip_src(clip) as src:
         res = dense_pass(src, [pt], ctx.registry, cfg, progress=prog("dense", 0.0, 0.55))
         obs, stats = res[pt.track_id]
-        obs = _prefilter(obs, int(cfg.dense.get("max_faces_per_track", 600)))
-        scored = _score_with_oom_retry(obs, ctx, prog("score", 0.55, 0.85))
+        obs = prefilter(obs, int(cfg.dense.get("max_faces_per_track", 600)))
+        scored = score_with_oom_retry(obs, ctx, prog("score", 0.55, 0.85))
         sel, extra = _select_store(scored, cfg)
         tm = _timemap(clip)
         ctx.progress(0.86, "extracting full frames for selected faces")
@@ -836,21 +828,6 @@ def h_dense(payload: dict, ctx: Ctx) -> dict:
     return {"faces": len(scored), "selected": len(sel), "face_visible_frac": stats.face_visible_frac, **emb_res}
 
 
-def _score_with_oom_retry(obs, ctx: Ctx, progress):
-    try:
-        return score_faces(obs, ctx.registry, ctx.cfg, progress)
-    except Exception as e:
-        if "out of memory" not in str(e).lower() and type(e).__name__ != "OutOfMemoryError":
-            raise
-        log.warning("CUDA OOM while scoring; halving batch and retrying once")
-        try:
-            ctx.registry.torch.cuda.empty_cache()
-        except Exception:
-            pass
-        ctx.cfg.dense["batch"] = max(1, int(ctx.cfg.dense.batch) // 2)
-        return score_faces(obs, ctx.registry, ctx.cfg, progress)
-
-
 def h_index(payload: dict, ctx: Ctx) -> dict:
     """Gallery indexing: dense pass at gallery_frame_step on every track, embed best searchable faces."""
     cfg = ctx.cfg
@@ -894,10 +871,10 @@ def h_index(payload: dict, ctx: Ctx) -> dict:
         for i, pt in enumerate(tracks):
             obs, stats = res.pop(pt.track_id)
             # Only faces_per_track faces are kept per gallery track, so score a pool of the most promising ones
-            # (detection confidence x inter-ocular distance), spread over time by _prefilter's ordering.
-            obs = _prefilter(obs, max(60, 12 * int(cfg.search.faces_per_track)))
+            # (detection confidence x inter-ocular distance), spread over time by prefilter's ordering.
+            obs = prefilter(obs, max(60, 12 * int(cfg.search.faces_per_track)))
             ctx.progress(0.6 + 0.28 * i / len(tracks), f"scoring track {i + 1}/{len(tracks)}")
-            scored = _score_with_oom_retry(obs, ctx, None) if obs else []
+            scored = score_with_oom_retry(obs, ctx, None) if obs else []
             picks = select_best(
                 scored, int(cfg.search.faces_per_track), float(cfg.select.min_gap_s), only_searchable=True
             )

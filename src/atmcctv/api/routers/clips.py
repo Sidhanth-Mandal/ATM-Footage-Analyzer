@@ -12,9 +12,9 @@ from ...core import timemap as tmap
 from ...core.linking import near
 from ...core.persons import load_tracks
 from ...core.types import TimeMap
-from ...media.probe import FrameSource
 from ...db.models import Atm, BehaviourEvent, Clip, Track, Transaction, User
 from ...db.session import write_session
+from ...media.probe import FrameSource
 from ...queue import enqueue
 from ...settings import get_config
 from .. import schemas as S

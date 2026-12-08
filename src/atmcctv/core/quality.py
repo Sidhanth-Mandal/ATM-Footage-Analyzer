@@ -266,3 +266,28 @@ def score_faces(
         if progress:
             progress(min(0.99, (i0 + len(chunk)) / len(obs)), f"scored {i0 + len(chunk)}/{len(obs)} faces")
     return out
+
+
+def prefilter(obs: list[FaceObs], n: int) -> list[FaceObs]:
+    """The n most promising observations (detection confidence x inter-ocular distance), kept in time order."""
+    if len(obs) <= n:
+        return obs
+    key = [o.det_conf * min(60.0, float(np.linalg.norm(o.lmk5[1] - o.lmk5[0]))) for o in obs]
+    keep = sorted(np.argsort(key)[::-1][:n])
+    return [obs[i] for i in keep]
+
+
+def score_with_oom_retry(obs: list[FaceObs], ctx, progress) -> list[ScoredFace]:
+    """`score_faces` with the job's registry/config; on CUDA OOM halve `dense.batch` and retry once."""
+    try:
+        return score_faces(obs, ctx.registry, ctx.cfg, progress)
+    except Exception as e:
+        if "out of memory" not in str(e).lower() and type(e).__name__ != "OutOfMemoryError":
+            raise
+        log.warning("CUDA OOM while scoring; halving batch and retrying once")
+        try:
+            ctx.registry.torch.cuda.empty_cache()
+        except Exception:
+            pass
+        ctx.cfg.dense["batch"] = max(1, int(ctx.cfg.dense.batch) // 2)
+        return score_faces(obs, ctx.registry, ctx.cfg, progress)

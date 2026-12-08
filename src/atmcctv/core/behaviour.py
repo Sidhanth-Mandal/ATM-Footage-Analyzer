@@ -99,8 +99,8 @@ def _roi_rect(poly, W, H):
 
 def tampering(src, tracks: list[PersonTrack], rois: dict, camera_type: str, cfg, progress=None) -> list[dict]:
     """SSIM of card-slot/keypad ROIs in empty-scene frames against a median reference."""
-    from skimage.metrics import structural_similarity as ssim
     import cv2
+    from skimage.metrics import structural_similarity as ssim
 
     names = [n for n in ("card_slot", "keypad") if rois.get(n)]
     if not names:

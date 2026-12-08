@@ -25,7 +25,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import sys
 import time
 import traceback
@@ -348,7 +347,6 @@ def main() -> None:
     key_set = {tuple(sorted(f)) for f in key_faces.tolist()}
     is_key_face = torch.tensor([tuple(sorted(f)) in key_set for f in assets["faces"].tolist()], device=dev)
     key_tex = texel_ok & is_key_face[tri]
-    eyeball_face = torch.from_numpy((assets["faces"] >= EYEBALL_START).all(1)).to(dev)
 
     cam_pos = cam.get_pos.to(dev, torch.float32)
     q_all = np.array([float(kfs[k]["utility"]) for k in range(len(kfs))])

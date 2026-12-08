@@ -12,7 +12,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from sqlmodel import select  # noqa: E402
 
 from atmcctv import paths  # noqa: E402
 from atmcctv.core.registry import ModelRegistry  # noqa: E402

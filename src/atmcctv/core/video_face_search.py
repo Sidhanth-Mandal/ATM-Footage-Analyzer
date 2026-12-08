@@ -11,13 +11,13 @@ from sqlmodel import select
 
 from .. import audit, paths
 from ..db.models import Case, Clip, FaceRow, Track, VideoFaceSearch, now
-from ..media.probe import FrameSource, ingest, sha256_file
+from ..media.probe import FrameSource, ingest
 from . import embed as emb
 from .detview import detview
 from .faces import dense_pass
 from .index import FACES, MAX_LIMIT, FaceIndex, band_of, effective_bands
 from .persons import FACE_TRACK_OFFSET, coarse_pass, iod_from_lmk, iou
-from .quality import score_faces
+from .quality import prefilter, score_with_oom_retry
 from .select import select_best
 from .types import PersonTrack, ScoredFace, TrackSample
 
@@ -31,29 +31,6 @@ def _write_png(path: Path, img: np.ndarray) -> None:
     ok, buf = cv2.imencode(".png", img, [cv2.IMWRITE_PNG_COMPRESSION, 3])
     if ok:
         path.write_bytes(buf.tobytes())
-
-
-def _prefilter(obs: list, n: int) -> list:
-    if len(obs) <= n:
-        return obs
-    key = [o.det_conf * min(60.0, float(np.linalg.norm(o.lmk5[1] - o.lmk5[0]))) for o in obs]
-    keep = sorted(np.argsort(key)[::-1][:n])
-    return [obs[i] for i in keep]
-
-
-def _score_with_oom_retry(obs, ctx, progress):
-    try:
-        return score_faces(obs, ctx.registry, ctx.cfg, progress)
-    except Exception as e:
-        if "out of memory" not in str(e).lower() and type(e).__name__ != "OutOfMemoryError":
-            raise
-        log.warning("CUDA OOM while scoring; halving batch and retrying once")
-        try:
-            ctx.registry.torch.cuda.empty_cache()
-        except Exception:
-            pass
-        ctx.cfg.dense["batch"] = max(1, int(ctx.cfg.dense.batch) // 2)
-        return score_faces(obs, ctx.registry, ctx.cfg, progress)
 
 
 def _fallback_face_tracks(src: FrameSource, reg, cfg) -> list[PersonTrack]:
@@ -198,8 +175,8 @@ def run_video_face_search(search_id: str, ctx) -> dict:
     for i, pt in enumerate(big):
         ctx.progress(0.78 + 0.08 * i / max(1, len(big)), f"scoring faces for person {i + 1}/{len(big)}")
         obs, _stats = dense_res.get(pt.track_id, ([], None))
-        obs = _prefilter(obs, max(60, 12 * int(cfg.search.faces_per_track)))
-        scored = _score_with_oom_retry(obs, ctx, None) if obs else []
+        obs = prefilter(obs, max(60, 12 * int(cfg.search.faces_per_track)))
+        scored = score_with_oom_retry(obs, ctx, None) if obs else []
         picks = select_best(scored, int(cfg.select.top_k), float(cfg.select.min_gap_s), only_searchable=True)
         show = picks or select_best(scored, 3, float(cfg.select.min_gap_s), only_searchable=False)
 

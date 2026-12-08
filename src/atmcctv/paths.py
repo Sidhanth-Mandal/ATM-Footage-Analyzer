@@ -52,10 +52,6 @@ def exports_dir(case_id: str) -> Path:
     return case_dir(case_id) / "exports"
 
 
-def index_dir() -> Path:
-    return root() / "index"
-
-
 def tmp_dir() -> Path:
     p = root() / "tmp"
     p.mkdir(parents=True, exist_ok=True)

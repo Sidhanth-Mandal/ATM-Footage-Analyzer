@@ -14,6 +14,7 @@ def client():
 
 def _mkuser(name, role):
     from sqlmodel import select
+
     from atmcctv.api.auth import hash_password
     from atmcctv.db.models import User
     from atmcctv.db.session import init_db, write_session

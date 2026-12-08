@@ -30,7 +30,6 @@ from . import __version__, paths
 from .core.flags import FLAG_HELP
 from .core.index import effective_bands
 from .core.timemap import from_epoch
-from .media.probe import FrameSource
 from .db.models import (
     Atm,
     BehaviourEvent,
@@ -46,6 +45,7 @@ from .db.models import (
     Transaction,
     User,
 )
+from .media.probe import FrameSource
 from .settings import config_hash
 
 DISCLAIMER = (

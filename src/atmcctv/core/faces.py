@@ -13,7 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
-import cv2
 import numpy as np
 
 from .detview import detview, frame_p95_luma
@@ -308,8 +307,3 @@ def dense_pass(
             keep.append(o)
         out[tid] = (keep, stats)
     return out
-
-
-def encode_png(img: np.ndarray) -> bytes:
-    ok, buf = cv2.imencode(".png", img)
-    return buf.tobytes() if ok else b""

@@ -99,7 +99,7 @@ def main() -> None:
             "pad=1920:1080:(ow-iw)/2:(oh-ih)/2",
             f"fps={FPS}",
             *draws,
-            f"fade=t=in:st=0:d=0.6",
+            "fade=t=in:st=0:d=0.6",
             f"fade=t=out:st={max(0, total - 0.8):.3f}:d=0.8",
             "format=yuv420p",
         ]

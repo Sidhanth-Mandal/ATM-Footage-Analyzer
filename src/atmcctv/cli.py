@@ -165,6 +165,7 @@ def cmd_bench(a):
     )
     # face search latency over the live Milvus index (read-only)
     import numpy as np
+
     from .core.index import FaceIndex
 
     idx = FaceIndex()
@@ -191,6 +192,7 @@ def cmd_init_db(a):
 
 def cmd_create_user(a):
     from sqlmodel import select
+
     from . import audit
     from .api.auth import hash_password
     from .db.models import ROLES, User

@@ -25,7 +25,7 @@ import csv
 import json
 import random
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import cv2
@@ -64,6 +64,7 @@ def sheet(paths: list[Path], title: str) -> np.ndarray:
 
 def cmd_clusters(a):
     from sqlmodel import select
+
     from atmcctv import paths
     from atmcctv.db.models import Clip, FaceRow, Template, Track
     from atmcctv.db.session import read_session
@@ -127,11 +128,12 @@ def cmd_clusters(a):
 
 def cmd_customers(a):
     from sqlmodel import select
+
     from atmcctv import paths
     from atmcctv.core.persons import load_tracks
-    from atmcctv.media.probe import FrameSource
     from atmcctv.db.models import Clip
     from atmcctv.db.session import read_session
+    from atmcctv.media.probe import FrameSource
 
     s = read_session()
     d = load()
@@ -194,6 +196,7 @@ def cmd_customers(a):
 
 def cmd_transactions(a):
     from sqlmodel import select
+
     from atmcctv.core.timemap import from_epoch
     from atmcctv.db.models import Clip
     from atmcctv.db.session import read_session

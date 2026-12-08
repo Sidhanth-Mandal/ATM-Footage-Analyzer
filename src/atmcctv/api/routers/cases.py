@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlmodel import Session, select
 
 from ... import audit, paths
-from ...db.models import Atm, Case, CaseMember, Clip, Export, Job, Track, Transaction, User
+from ...db.models import Atm, Case, CaseMember, Clip, Export, Job, Transaction, User
 from ...db.session import write_session
 from ...queue import enqueue
 from ...settings import get_config
@@ -202,7 +202,7 @@ def gallery_index(case_id: str, body: S.GalleryIn, u: User = Depends(investigato
 
 @router.post("/cases/{case_id}/exports", response_model=S.ExportOut)
 def create_export(case_id: str, body: S.ExportIn, u: User = Depends(investigator)):
-    from ...db.models import FaceRow, SearchHit, Search
+    from ...db.models import FaceRow, Search, SearchHit
 
     with write_session() as s:
         case_or_404(s, u, case_id)

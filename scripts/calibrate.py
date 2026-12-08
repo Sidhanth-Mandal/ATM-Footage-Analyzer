@@ -59,6 +59,7 @@ def main():
     a = ap.parse_args()
 
     from sqlmodel import select
+
     from atmcctv.db.models import Clip, FaceRow, Template, Track
     from atmcctv.db.session import read_session
     from atmcctv.settings import CALIBRATION

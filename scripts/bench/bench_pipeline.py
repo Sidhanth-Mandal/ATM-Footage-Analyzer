@@ -30,11 +30,13 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from sqlmodel import select  # noqa: E402
 
-from atmcctv import paths  # noqa: E402
+from atmcctv import (
+    paths,  # noqa: E402
+    worker,  # noqa: E402
+)
 from atmcctv.db.models import Case, Clip, Episode, Job, PersonProfile  # noqa: E402
 from atmcctv.db.session import init_db, read_session, write_session  # noqa: E402
 from atmcctv.queue import enqueue  # noqa: E402
-from atmcctv import worker  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("videos", nargs="*")
