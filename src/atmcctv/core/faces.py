@@ -3,17 +3,20 @@
 Detection runs on the detection view of an upper-body crop. Alignment, crops
 and all scoring use ORIGINAL pixels.
 """
+
 from __future__ import annotations
 
 import logging
+import queue
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
-import cv2
 import numpy as np
 
 from .detview import detview, frame_p95_luma
-from .persons import iou
+from .persons import intersect_windows, iou, merge_windows
 from .types import FaceObs, PersonTrack
 
 log = logging.getLogger(__name__)
@@ -83,8 +86,9 @@ def crop_with_margin(frame: np.ndarray, bbox, margin: float = 0.25, square: bool
     return crop_with_origin(frame, bbox, margin, square)[0]
 
 
-def crop_with_origin(frame: np.ndarray, bbox, margin: float = 0.25, square: bool = False
-                     ) -> tuple[np.ndarray, tuple[int, int]]:
+def crop_with_origin(
+    frame: np.ndarray, bbox, margin: float = 0.25, square: bool = False
+) -> tuple[np.ndarray, tuple[int, int]]:
     H, W = frame.shape[:2]
     x0, y0, x1, y1 = [float(v) for v in bbox[:4]]
     w, h = x1 - x0, y1 - y0
@@ -100,6 +104,7 @@ def crop_with_origin(frame: np.ndarray, bbox, margin: float = 0.25, square: bool
 
 def align(frame: np.ndarray, lmk5: np.ndarray) -> np.ndarray:
     from uniface.face_utils import face_alignment
+
     aligned, _ = face_alignment(frame, lmk5.astype(np.float32), image_size=112)
     return aligned
 
@@ -131,82 +136,165 @@ def _region_and_anchor(box, kpts, fbox, source: str, mode: str, W: int, H: int, 
     return region, anchor, norm_h, head_visible
 
 
-def dense_pass(src, tracks: list[PersonTrack], registry, cfg, t0: float | None = None, t1: float | None = None,
-               step: int = 1, progress: Callable[[float, str], None] | None = None
-               ) -> dict[int, tuple[list[FaceObs], DenseStats]]:
-    """Decode the union span once and process every track whose (padded) span covers the frame."""
+def _decode_ahead_all(src, windows: list[tuple[float, float]], step: int, maxsize: int = 16):
+    """Decode `iter_all` across active track intervals on a background thread."""
+    q: queue.Queue = queue.Queue(maxsize=maxsize)
+    stop = threading.Event()
+    err: list[BaseException] = []
+
+    def run():
+        try:
+            for a, b in windows:
+                for item in src.iter_all(a, b, step=step):
+                    if stop.is_set():
+                        return
+                    q.put(item)
+        except BaseException as e:  # noqa: BLE001
+            err.append(e)
+        finally:
+            q.put(None)
+
+    th = threading.Thread(target=run, daemon=True, name="dense-decode")
+    th.start()
+
+    def gen():
+        try:
+            while True:
+                item = q.get()
+                if item is None:
+                    if err:
+                        raise err[0]
+                    return
+                yield item
+        finally:
+            stop.set()
+            while th.is_alive():
+                try:
+                    q.get_nowait()
+                except Exception:
+                    th.join(timeout=0.05)
+
+    return gen()
+
+
+def dense_pass(
+    src,
+    tracks: list[PersonTrack],
+    registry,
+    cfg,
+    t0: float | None = None,
+    t1: float | None = None,
+    step: int = 1,
+    progress: Callable[[float, str], None] | None = None,
+) -> dict[int, tuple[list[FaceObs], DenseStats]]:
+    """Decode the active track intervals once and process every track whose (padded) span covers the frame."""
+    if not tracks:
+        return {}
     fdet = registry.face_det()
     pad = float(cfg.dense.pad_s)
     spans = {t.track_id: (t.t_start - pad, t.t_end + pad) for t in tracks}
     interps = {t.track_id: _Interp(t, float(cfg.dense.hold_s)) for t in tracks}
     sources = {t.track_id: t.source for t in tracks}
-    lo = max(0.0, min(s[0] for s in spans.values())) if t0 is None else t0
-    hi = max(s[1] for s in spans.values()) if t1 is None else t1
+    windows = merge_windows(list(spans.values()), gap=2.0, lo=0.0)
+    if t0 is not None or t1 is not None:
+        lo = max(0.0, min(s[0] for s in spans.values())) if t0 is None else t0
+        hi = max(s[1] for s in spans.values()) if t1 is None else t1
+        windows = intersect_windows(windows, [(lo, hi)])
     out: dict[int, tuple[list[FaceObs], DenseStats]] = {tid: ([], DenseStats()) for tid in spans}
     face_ids: dict[int, list[int]] = {tid: [] for tid in spans}
     last_box: dict[int, np.ndarray | None] = {tid: None for tid in spans}
     next_fid = {tid: 0 for tid in spans}
     max_d = float(cfg.dense.max_anchor_dist)
-    total = max(1, int((hi - lo) * src.fps / step))
+    total = max(1, int(sum(max(0.0, b - a) for a, b in windows) * src.fps / step))
+    n_threads = max(1, int(cfg.coarse.get("face_threads", 2)))
+    pool = ThreadPoolExecutor(max_workers=n_threads, thread_name_prefix="dense-faces") if len(spans) > 1 else None
     n = 0
-    for pts, idx, frame in src.iter_all(lo, hi, step=step):
-        n += 1
-        H, W = frame.shape[:2]
-        p95 = None
-        for tid, (s0, s1) in spans.items():
-            if not (s0 <= pts <= s1):
-                continue
-            r = interps[tid].at(pts)
-            if r is None:
-                continue
-            box, kpts, fbox, mode = r
-            stats = out[tid][1]
-            stats.frames += 1
-            region, anchor, norm_h, head_visible = _region_and_anchor(box, kpts, fbox, sources[tid], mode, W, H, cfg)
-            x0, y0, x1, y1 = _clip_box(region, W, H)
-            if x1 - x0 < 16 or y1 - y0 < 16:
-                continue
-            crop = frame[y0:y1, x0:x1]
-            view, corrected = detview(crop, cfg)
-            dets = fdet.detect(view)
-            if not dets:
-                continue
-            ebox = _expand(box, 1.2) if sources[tid] == "person" else _expand(fbox, 3.0)
-            best, best_d = None, 1e9
-            for d in dets:
-                b = d.bbox[:4] + np.array([x0, y0, x0, y0])
-                cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
-                if not (ebox[0] <= cx <= ebox[2] and ebox[1] <= cy <= ebox[3]):
+    try:
+        for pts, idx, frame in _decode_ahead_all(src, windows, step=step):
+            n += 1
+            H, W = frame.shape[:2]
+            p95 = None
+            prepared = []
+            for tid, (s0, s1) in spans.items():
+                if not (s0 <= pts <= s1):
                     continue
-                dist = float(np.hypot(cx - anchor[0], cy - anchor[1]) / norm_h)
-                if dist < best_d:
-                    best, best_d = (d, b), dist
-            if best is None or best_d > max_d:
+                r = interps[tid].at(pts)
+                if r is None:
+                    continue
+                box, kpts, fbox, mode = r
+                stats = out[tid][1]
+                stats.frames += 1
+                region, anchor, norm_h, head_visible = _region_and_anchor(
+                    box, kpts, fbox, sources[tid], mode, W, H, cfg
+                )
+                x0, y0, x1, y1 = _clip_box(region, W, H)
+                if x1 - x0 < 16 or y1 - y0 < 16:
+                    continue
+                view, corrected = detview(frame[y0:y1, x0:x1], cfg)
+                prepared.append((tid, box, fbox, anchor, norm_h, head_visible, x0, y0, view, corrected, stats))
+            if not prepared:
+                if progress and n % 10 == 0:
+                    progress(min(0.99, n / total), f"dense pass {n}/{total} frames")
                 continue
-            d, b = best
-            lmk = d.landmarks + np.array([x0, y0])
-            # face-level IoU identity for temporal consistency
-            lb = last_box[tid]
-            if lb is None or iou(lb, b) < 0.2:
-                next_fid[tid] += 1
-            last_box[tid] = b
-            face_ids[tid].append(next_fid[tid])
-            if p95 is None:
-                p95 = frame_p95_luma(frame)
-            touches_top = bool(box[1] <= 2)
-            edge = bool(b[0] <= 2 or b[1] <= 2 or b[2] >= W - 2 or b[3] >= H - 2)
-            fcrop, forigin = crop_with_origin(frame, b, 0.15, square=True)
-            obs = FaceObs(
-                track_id=tid, frame_idx=idx, pts=float(pts), bbox=b.astype(np.float32), lmk5=lmk.astype(np.float32),
-                det_conf=float(d.confidence), aligned=align(frame, lmk), raw_crop=crop_with_margin(frame, b, 0.25),
-                head_out_of_frame=bool(touches_top and not head_visible and sources[tid] == "person"),
-                frame_shape=(H, W), touches_edge=edge, detview_corrected=corrected, frame_p95_luma=float(p95),
-                face_crop=fcrop, face_crop_origin=forigin, head_crop=crop_with_margin(frame, b, 0.6),
+            det_lists = (
+                list(pool.map(lambda p: fdet.detect(p[8]), prepared))
+                if (pool and len(prepared) > 1)
+                else [fdet.detect(p[8]) for p in prepared]
             )
-            out[tid][0].append(obs)
-            stats.frames_with_face += 1
-        if progress and n % 10 == 0:
-            progress(min(0.99, n / total), f"dense pass {n}/{total} frames")
+            for (tid, box, fbox, anchor, norm_h, head_visible, x0, y0, _view, corrected, stats), dets in zip(
+                prepared, det_lists
+            ):
+                if not dets:
+                    continue
+                ebox = _expand(box, 1.2) if sources[tid] == "person" else _expand(fbox, 3.0)
+                best, best_d = None, 1e9
+                for d in dets:
+                    b = d.bbox[:4] + np.array([x0, y0, x0, y0])
+                    cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+                    if not (ebox[0] <= cx <= ebox[2] and ebox[1] <= cy <= ebox[3]):
+                        continue
+                    dist = float(np.hypot(cx - anchor[0], cy - anchor[1]) / norm_h)
+                    if dist < best_d:
+                        best, best_d = (d, b), dist
+                if best is None or best_d > max_d:
+                    continue
+                d, b = best
+                lmk = d.landmarks + np.array([x0, y0])
+                # face-level IoU identity for temporal consistency
+                lb = last_box[tid]
+                if lb is None or iou(lb, b) < 0.2:
+                    next_fid[tid] += 1
+                last_box[tid] = b
+                face_ids[tid].append(next_fid[tid])
+                if p95 is None:
+                    p95 = frame_p95_luma(frame)
+                touches_top = bool(box[1] <= 2)
+                edge = bool(b[0] <= 2 or b[1] <= 2 or b[2] >= W - 2 or b[3] >= H - 2)
+                fcrop, forigin = crop_with_origin(frame, b, 0.15, square=True)
+                obs = FaceObs(
+                    track_id=tid,
+                    frame_idx=idx,
+                    pts=float(pts),
+                    bbox=b.astype(np.float32),
+                    lmk5=lmk.astype(np.float32),
+                    det_conf=float(d.confidence),
+                    aligned=align(frame, lmk),
+                    raw_crop=crop_with_margin(frame, b, 0.25),
+                    head_out_of_frame=bool(touches_top and not head_visible and sources[tid] == "person"),
+                    frame_shape=(H, W),
+                    touches_edge=edge,
+                    detview_corrected=corrected,
+                    frame_p95_luma=float(p95),
+                    face_crop=fcrop,
+                    face_crop_origin=forigin,
+                )
+                out[tid][0].append(obs)
+                stats.frames_with_face += 1
+            if progress and n % 10 == 0:
+                progress(min(0.99, n / total), f"dense pass {n}/{total} frames")
+    finally:
+        if pool:
+            pool.shutdown(wait=True)
 
     for tid, (obs, stats) in out.items():
         ids = face_ids[tid]
@@ -219,8 +307,3 @@ def dense_pass(src, tracks: list[PersonTrack], registry, cfg, t0: float | None =
             keep.append(o)
         out[tid] = (keep, stats)
     return out
-
-
-def encode_png(img: np.ndarray) -> bytes:
-    ok, buf = cv2.imencode(".png", img)
-    return buf.tobytes() if ok else b""

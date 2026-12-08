@@ -4,6 +4,7 @@ Every FFmpeg/ffprobe call uses an argument list (no shell), a timeout and
 `-protocol_whitelist file,pipe` so a crafted file cannot make FFmpeg open URLs
 or other local files.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -18,8 +19,8 @@ from typing import Iterator
 import cv2
 import numpy as np
 
+from ..core.types import IngestError, IngestResult, ProbeResult
 from . import dvr
-from .types import IngestError, IngestResult, ProbeResult
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,14 @@ def _bin(name: str) -> str:
     if not p:
         raise FFmpegMissing(f"{name} not found on PATH")
     return p
+
+
+def ffmpeg_bin() -> str:
+    return _bin("ffmpeg")
+
+
+def ffprobe_bin() -> str:
+    return _bin("ffprobe")
 
 
 def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
@@ -79,8 +88,18 @@ def _rotation(stream: dict) -> int:
 
 
 def ffprobe_json(path: Path, timeout: float, input_args: list[str] | None = None) -> dict | None:
-    args = [_bin("ffprobe"), "-v", "error", *WHITELIST, *(input_args or []), "-show_format", "-show_streams",
-            "-of", "json", str(path)]
+    args = [
+        _bin("ffprobe"),
+        "-v",
+        "error",
+        *WHITELIST,
+        *(input_args or []),
+        "-show_format",
+        "-show_streams",
+        "-of",
+        "json",
+        str(path),
+    ]
     try:
         r = _run(args, timeout)
     except subprocess.TimeoutExpired:
@@ -95,8 +114,23 @@ def ffprobe_json(path: Path, timeout: float, input_args: list[str] | None = None
 
 def trial_decode(path: Path, n: int = 50, timeout: float = 60, input_args: list[str] | None = None) -> int:
     """Decode up to n video frames in a subprocess; return how many decoded."""
-    args = [_bin("ffmpeg"), "-nostdin", "-v", "error", *WHITELIST, *(input_args or []), "-i", str(path),
-            "-map", "0:v:0", "-frames:v", str(n), "-f", "framemd5", "-"]
+    args = [
+        _bin("ffmpeg"),
+        "-nostdin",
+        "-v",
+        "error",
+        *WHITELIST,
+        *(input_args or []),
+        "-i",
+        str(path),
+        "-map",
+        "0:v:0",
+        "-frames:v",
+        str(n),
+        "-f",
+        "framemd5",
+        "-",
+    ]
     try:
         r = _run(args, timeout)
     except subprocess.TimeoutExpired:
@@ -106,8 +140,22 @@ def trial_decode(path: Path, n: int = 50, timeout: float = 60, input_args: list[
 
 
 def packet_pts(path: Path, n: int = 300, timeout: float = 30, input_args: list[str] | None = None) -> list[float]:
-    args = [_bin("ffprobe"), "-v", "error", *WHITELIST, *(input_args or []), "-select_streams", "v:0",
-            "-read_intervals", f"%+#{n}", "-show_entries", "packet=pts_time", "-of", "csv=p=0", str(path)]
+    args = [
+        _bin("ffprobe"),
+        "-v",
+        "error",
+        *WHITELIST,
+        *(input_args or []),
+        "-select_streams",
+        "v:0",
+        "-read_intervals",
+        f"%+#{n}",
+        "-show_entries",
+        "packet=pts_time",
+        "-of",
+        "csv=p=0",
+        str(path),
+    ]
     try:
         r = _run(args, timeout)
     except subprocess.TimeoutExpired:
@@ -144,11 +192,27 @@ def probe(path: Path, cfg, sha: str | None = None) -> tuple[ProbeResult | None, 
     timeout = float(cfg.ingest.ffprobe_timeout_s)
 
     if dvr.is_playlist(head, path):
-        return None, IngestError("PLAYLIST_REJECTED", "Playlists and concat lists are not accepted; upload the video file itself.",
-                                 None, ["Upload a single MP4/AVI/MKV/MOV file exported from the recorder."]), []
+        return (
+            None,
+            IngestError(
+                "PLAYLIST_REJECTED",
+                "Playlists and concat lists are not accepted; upload the video file itself.",
+                None,
+                ["Upload a single MP4/AVI/MKV/MOV file exported from the recorder."],
+            ),
+            [],
+        )
     if size > float(cfg.ingest.max_upload_gb) * (1 << 30):
-        return None, IngestError("TOO_LARGE", f"File exceeds {cfg.ingest.max_upload_gb} GB.", vendor,
-                                 ["Split the export into shorter segments around the transaction time."]), []
+        return (
+            None,
+            IngestError(
+                "TOO_LARGE",
+                f"File exceeds {cfg.ingest.max_upload_gb} GB.",
+                vendor,
+                ["Split the export into shorter segments around the transaction time."],
+            ),
+            [],
+        )
 
     input_args: list[str] = []
     info = ffprobe_json(path, timeout)
@@ -165,24 +229,54 @@ def probe(path: Path, cfg, sha: str | None = None) -> tuple[ProbeResult | None, 
 
     if not info:
         if vendor in ("dahua", "hikvision", "self_player", "generic_dvr"):
-            return None, IngestError("ENCRYPTED_OR_PROPRIETARY", f"FFmpeg cannot read this {vendor} file.", vendor,
-                                     dvr.instructions_for(vendor)), []
-        return None, IngestError("UNSUPPORTED_CONTAINER", "The file is not a recognised video container.", vendor,
-                                 dvr.instructions_for(vendor)), []
+            return (
+                None,
+                IngestError(
+                    "ENCRYPTED_OR_PROPRIETARY",
+                    f"FFmpeg cannot read this {vendor} file.",
+                    vendor,
+                    dvr.instructions_for(vendor),
+                ),
+                [],
+            )
+        return (
+            None,
+            IngestError(
+                "UNSUPPORTED_CONTAINER",
+                "The file is not a recognised video container.",
+                vendor,
+                dvr.instructions_for(vendor),
+            ),
+            [],
+        )
 
     fmt = info.get("format", {})
     format_name = fmt.get("format_name", "")
     if any(f in REJECT_FORMATS for f in format_name.split(",")):
-        return None, IngestError("PLAYLIST_REJECTED", f"Format '{format_name}' is not a single-file container.", vendor,
-                                 ["Upload a single MP4/AVI/MKV/MOV file."]), []
+        return (
+            None,
+            IngestError(
+                "PLAYLIST_REJECTED",
+                f"Format '{format_name}' is not a single-file container.",
+                vendor,
+                ["Upload a single MP4/AVI/MKV/MOV file."],
+            ),
+            [],
+        )
     if format_name == "dhav":
         vendor = "dahua"
 
-    vstreams = [s for s in info.get("streams", []) if s.get("codec_type") == "video"
-                and not (s.get("disposition") or {}).get("attached_pic")]
+    vstreams = [
+        s
+        for s in info.get("streams", [])
+        if s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")
+    ]
     if not vstreams:
-        return None, IngestError("NO_VIDEO_STREAM", "The file has no video stream.", vendor,
-                                 dvr.instructions_for(vendor)), []
+        return (
+            None,
+            IngestError("NO_VIDEO_STREAM", "The file has no video stream.", vendor, dvr.instructions_for(vendor)),
+            [],
+        )
     vs = vstreams[0]
     problems: list[str] = []
     r_fps = _fraction(vs.get("r_frame_rate"))
@@ -211,13 +305,28 @@ def probe(path: Path, cfg, sha: str | None = None) -> tuple[ProbeResult | None, 
         problems.append(f"interlaced ({field_order})")
 
     p = ProbeResult(
-        path=path, sha256=sha, size=size, format_name=format_name, video_codec=vs.get("codec_name", "?"),
-        profile=vs.get("profile"), width=int(vs.get("width") or 0), height=int(vs.get("height") or 0),
-        rotation_deg=_rotation(vs), r_fps=r_fps, avg_fps=avg_fps, is_vfr=vfr, is_interlaced=interlaced,
-        duration_s=float(duration or 0.0), n_frames=n_frames,
+        path=path,
+        sha256=sha,
+        size=size,
+        format_name=format_name,
+        video_codec=vs.get("codec_name", "?"),
+        profile=vs.get("profile"),
+        width=int(vs.get("width") or 0),
+        height=int(vs.get("height") or 0),
+        rotation_deg=_rotation(vs),
+        r_fps=r_fps,
+        avg_fps=avg_fps,
+        is_vfr=vfr,
+        is_interlaced=interlaced,
+        duration_s=float(duration or 0.0),
+        n_frames=n_frames,
         has_audio=any(s.get("codec_type") == "audio" for s in info.get("streams", [])),
-        creation_time=creation, decodable=decoded >= 10, decoded_test_frames=decoded, vendor=vendor,
-        problems=problems, raw_stream=raw_stream,
+        creation_time=creation,
+        decodable=decoded >= 10,
+        decoded_test_frames=decoded,
+        vendor=vendor,
+        problems=problems,
+        raw_stream=raw_stream,
     )
     return p, None, input_args
 
@@ -246,26 +355,58 @@ def normalise(src: Path, dst: Path, p: ProbeResult, input_args: list[str], cfg) 
     args = [*WHITELIST, *input_args, "-i", str(src)]
     if vf:
         args += ["-vf", ",".join(vf)]
-    args += ["-map", "0:v:0", "-fps_mode", "cfr", "-r", f"{fps:.6f}", "-c:v", "libx264", "-crf", str(cfg.ingest.normalise_crf),
-             "-preset", "fast", "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", str(dst)]
+    args += [
+        "-map",
+        "0:v:0",
+        "-fps_mode",
+        "cfr",
+        "-r",
+        f"{fps:.6f}",
+        "-c:v",
+        "libx264",
+        "-crf",
+        str(cfg.ingest.normalise_crf),
+        "-preset",
+        "fast",
+        "-pix_fmt",
+        "yuv420p",
+        "-an",
+        "-movflags",
+        "+faststart",
+        str(dst),
+    ]
     return _ffmpeg(args, float(cfg.ingest.ffmpeg_timeout_s))
 
 
 def make_proxy(src: Path, dst: Path, cfg) -> tuple[bool, str]:
     h = int(cfg.ingest.proxy_max_height)
-    common = [*WHITELIST, "-i", str(src), "-map", "0:v:0", "-vf", f"scale=-2:'min({h},ih)'", "-an",
-              "-movflags", "+faststart"]
-    ok, err = _ffmpeg([*common, "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", "-pix_fmt", "yuv420p", str(dst)],
-                      float(cfg.ingest.ffmpeg_timeout_s))
+    common = [
+        *WHITELIST,
+        "-i",
+        str(src),
+        "-map",
+        "0:v:0",
+        "-vf",
+        f"scale=-2:'min({h},ih)'",
+        "-an",
+        "-movflags",
+        "+faststart",
+    ]
+    ok, err = _ffmpeg(
+        [*common, "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", "-pix_fmt", "yuv420p", str(dst)],
+        float(cfg.ingest.ffmpeg_timeout_s),
+    )
     if ok:
         return ok, err
     log.warning("h264_nvenc proxy failed (%s); falling back to libx264", err.strip()[:200])
-    return _ffmpeg([*common, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", str(dst)],
-                   float(cfg.ingest.ffmpeg_timeout_s))
+    return _ffmpeg(
+        [*common, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", str(dst)],
+        float(cfg.ingest.ffmpeg_timeout_s),
+    )
 
 
-def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> IngestResult:
-    """Probe, decide, normalise if needed, and always build a browser proxy."""
+def ingest(original: Path, workdir: Path, cfg, sha: str | None = None, proxy: bool = True) -> IngestResult:
+    """Probe, decide, normalise if needed, and build a browser proxy (skipped with proxy=False, CLI only)."""
     workdir.mkdir(parents=True, exist_ok=True)
     decisions: list[str] = []
     p, err, input_args = probe(original, cfg, sha)
@@ -288,11 +429,24 @@ def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> Ingest
                     src, input_args, retried = stripped, ia, True
                     p.decodable, p.decoded_test_frames, p.raw_stream = True, n, codec
         if not retried:
-            code = "ENCRYPTED_OR_PROPRIETARY" if p.vendor in ("dahua", "hikvision", "self_player", "generic_dvr") else "CORRUPT"
-            msg = (f"No decodable video frames ({p.decoded_test_frames} decoded in trial)."
-                   + (f" Detected vendor: {p.vendor}." if p.vendor else ""))
-            return IngestResult(p, None, None, False, None, None,
-                                IngestError(code, msg, p.vendor, dvr.instructions_for(p.vendor)), decisions)
+            code = (
+                "ENCRYPTED_OR_PROPRIETARY"
+                if p.vendor in ("dahua", "hikvision", "self_player", "generic_dvr")
+                else "CORRUPT"
+            )
+            msg = f"No decodable video frames ({p.decoded_test_frames} decoded in trial)." + (
+                f" Detected vendor: {p.vendor}." if p.vendor else ""
+            )
+            return IngestResult(
+                p,
+                None,
+                None,
+                False,
+                None,
+                None,
+                IngestError(code, msg, p.vendor, dvr.instructions_for(p.vendor)),
+                decisions,
+            )
 
     reasons = []
     if p.is_vfr:
@@ -305,8 +459,22 @@ def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> Ingest
         reasons.append("vendor container")
     if not p.duration_s:
         reasons.append("broken index")
-    if p.video_codec not in ("h264", "hevc", "mpeg4", "mjpeg", "wmv2", "wmv3", "mpeg2video", "vp9", "av1", "flv1",
-                             "msmpeg4v2", "msmpeg4v3", "vc1", "h263"):
+    if p.video_codec not in (
+        "h264",
+        "hevc",
+        "mpeg4",
+        "mjpeg",
+        "wmv2",
+        "wmv3",
+        "mpeg2video",
+        "vp9",
+        "av1",
+        "flv1",
+        "msmpeg4v2",
+        "msmpeg4v3",
+        "vc1",
+        "h263",
+    ):
         reasons.append(f"uncommon codec {p.video_codec}")
 
     if reasons:
@@ -314,9 +482,18 @@ def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> Ingest
         ok, msg = normalise(src, analysis, p, input_args, cfg)
         decisions.append(f"normalised to H.264 CFR MP4 because: {', '.join(reasons)}")
         if not ok:
-            return IngestResult(p, None, None, False, None, None,
-                                IngestError("CORRUPT", f"Normalisation failed: {msg.strip()[:300]}", p.vendor,
-                                            dvr.instructions_for(p.vendor)), decisions)
+            return IngestResult(
+                p,
+                None,
+                None,
+                False,
+                None,
+                None,
+                IngestError(
+                    "CORRUPT", f"Normalisation failed: {msg.strip()[:300]}", p.vendor, dvr.instructions_for(p.vendor)
+                ),
+                decisions,
+            )
         normalised = True
         if src != original and src.exists():
             src.unlink(missing_ok=True)
@@ -325,18 +502,41 @@ def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> Ingest
         normalised = False
         decisions.append("decoded as is (no normalisation needed)")
 
-    proxy = workdir / "proxy.mp4"
-    ok, msg = make_proxy(analysis, proxy, cfg)
+    if not proxy:
+        decisions.append("browser proxy skipped")
+        return IngestResult(
+            p, analysis, sha256_file(analysis) if normalised else p.sha256, normalised, None, None, None, decisions
+        )
+    proxy_path = workdir / "proxy.mp4"
+    ok, msg = make_proxy(analysis, proxy_path, cfg)
     if not ok:
-        return IngestResult(p, analysis, sha256_file(analysis) if normalised else p.sha256, normalised, None, None,
-                            IngestError("CORRUPT", f"Proxy build failed: {msg.strip()[:300]}", p.vendor,
-                                        dvr.instructions_for(p.vendor)), decisions)
+        return IngestResult(
+            p,
+            analysis,
+            sha256_file(analysis) if normalised else p.sha256,
+            normalised,
+            None,
+            None,
+            IngestError(
+                "CORRUPT", f"Proxy build failed: {msg.strip()[:300]}", p.vendor, dvr.instructions_for(p.vendor)
+            ),
+            decisions,
+        )
     decisions.append("browser proxy built (audio removed)")
-    return IngestResult(p, analysis, sha256_file(analysis) if normalised else p.sha256, normalised, proxy,
-                        sha256_file(proxy), None, decisions)
+    return IngestResult(
+        p,
+        analysis,
+        sha256_file(analysis) if normalised else p.sha256,
+        normalised,
+        proxy_path,
+        sha256_file(proxy_path),
+        None,
+        decisions,
+    )
 
 
 # --------------------------------------------------------------------------- frames
+
 
 def _rotate(img: np.ndarray, deg: int) -> np.ndarray:
     if deg == 90:
@@ -362,8 +562,11 @@ class FrameSource:
         self.stream.thread_type = "AUTO"
         self.tb = float(self.stream.time_base)
         self.fps = float(self.stream.average_rate or self.stream.guessed_rate or 25)
-        self.duration = float(self.stream.duration * self.stream.time_base) if self.stream.duration else (
-            float(self.container.duration) / 1e6 if self.container.duration else 0.0)
+        self.duration = (
+            float(self.stream.duration * self.stream.time_base)
+            if self.stream.duration
+            else (float(self.container.duration) / 1e6 if self.container.duration else 0.0)
+        )
         self.start_time = float(self.stream.start_time * self.stream.time_base) if self.stream.start_time else 0.0
         w, h = self.stream.codec_context.width, self.stream.codec_context.height
         self.width, self.height = (h, w) if rotation_deg in (90, 270) else (w, h)
@@ -397,7 +600,9 @@ class FrameSource:
             self.container.seek(int(max(0.0, t0) / self.tb), stream=self.stream, backward=True, any_frame=False)
         return self.container.decode(self.stream)
 
-    def iter_sampled(self, fps: float, t0: float = 0.0, t1: float | None = None) -> Iterator[tuple[float, int, np.ndarray]]:
+    def iter_sampled(
+        self, fps: float, t0: float = 0.0, t1: float | None = None
+    ) -> Iterator[tuple[float, int, np.ndarray]]:
         step = 1.0 / fps
         next_t = t0
         idx = -1
@@ -414,7 +619,9 @@ class FrameSource:
                     next_t += step
                 yield pts, idx, _rotate(frame.to_ndarray(format="bgr24"), self.rotation)
 
-    def iter_all(self, t0: float = 0.0, t1: float | None = None, step: int = 1) -> Iterator[tuple[float, int, np.ndarray]]:
+    def iter_all(
+        self, t0: float = 0.0, t1: float | None = None, step: int = 1
+    ) -> Iterator[tuple[float, int, np.ndarray]]:
         idx = -1
         kept = 0
         for frame in self._decode_from(max(0.0, t0 - 2.0) if t0 > 0 else 0.0):

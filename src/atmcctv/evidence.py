@@ -1,4 +1,5 @@
 """Evidence sheet PDF (ReportLab platypus)."""
+
 from __future__ import annotations
 
 import io
@@ -14,7 +15,14 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    Image,
+    KeepTogether,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
 )
 from sqlmodel import Session, select
 
@@ -22,11 +30,22 @@ from . import __version__, paths
 from .core.flags import FLAG_HELP
 from .core.index import effective_bands
 from .core.timemap import from_epoch
-from .core.video import FrameSource
 from .db.models import (
-    Atm, BehaviourEvent, CandidateRow, Case, Clip, Enhancement, Export, FaceRow, Search, SearchHit, Track,
-    Transaction, User,
+    Atm,
+    BehaviourEvent,
+    CandidateRow,
+    Case,
+    Clip,
+    Enhancement,
+    Export,
+    FaceRow,
+    Search,
+    SearchHit,
+    Track,
+    Transaction,
+    User,
 )
+from .media.probe import FrameSource
 from .settings import config_hash
 
 DISCLAIMER = (
@@ -38,8 +57,9 @@ DISCLAIMER = (
 
 SS = getSampleStyleSheet()
 H1 = ParagraphStyle("h1", parent=SS["Heading1"], fontSize=15, spaceAfter=4)
-H2 = ParagraphStyle("h2", parent=SS["Heading2"], fontSize=12, spaceBefore=8, spaceAfter=4,
-                    textColor=colors.HexColor("#1f3a5f"))
+H2 = ParagraphStyle(
+    "h2", parent=SS["Heading2"], fontSize=12, spaceBefore=8, spaceAfter=4, textColor=colors.HexColor("#1f3a5f")
+)
 BODY = ParagraphStyle("b", parent=SS["BodyText"], fontSize=8.5, leading=11)
 SMALL = ParagraphStyle("s", parent=BODY, fontSize=7.2, leading=9)
 WARN = ParagraphStyle("w", parent=BODY, textColor=colors.HexColor("#9a1c1c"))
@@ -88,11 +108,18 @@ def _bars(sub: dict) -> Drawing:
 
 def _tbl(data, widths, header=True, font=7.2):
     t = Table(data, colWidths=widths, repeatRows=1 if header else 0)
-    st = [("FONTSIZE", (0, 0), (-1, -1), font), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-          ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#9ca3af")),
-          ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]
+    st = [
+        ("FONTSIZE", (0, 0), (-1, -1), font),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#9ca3af")),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+    ]
     if header:
-        st += [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")), ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold")]
+        st += [
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ]
     t.setStyle(TableStyle(st))
     return t
 
@@ -114,7 +141,9 @@ def _roi_snapshot(clip: Clip, atm: Atm | None, pts: float | None, max_w: float, 
             continue
         p = (np.asarray(poly, np.float32) * [W, H]).astype(np.int32)
         cv2.polylines(img, [p], True, cols.get(name, (255, 255, 255)), max(2, W // 400))
-        cv2.putText(img, name, tuple(p[0]), cv2.FONT_HERSHEY_SIMPLEX, max(0.6, W / 1600), cols.get(name, (255, 255, 255)), 2)
+        cv2.putText(
+            img, name, tuple(p[0]), cv2.FONT_HERSHEY_SIMPLEX, max(0.6, W / 1600), cols.get(name, (255, 255, 255)), 2
+        )
     return _img_from_array(img, max_w, max_h)
 
 
@@ -137,22 +166,34 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
     story = []
 
     story.append(Paragraph("ATM CCTV evidence sheet: investigative lead (not an identification)", H1))
-    story.append(_tbl([
-        ["Case", f"{case.ref_no}: {case.title}", "Case ID", case.id],
-        ["Prepared by", creator.username if creator else "-", "Generated (UTC)", generated],
-        ["App version", __version__, "Config SHA-256", config_hash(cfg)[:32]],
-        ["Export ID", str(ex.id), "Selection", f"{len(faces)} faces, {len(hits)} confirmed matches"],
-    ], [28 * mm, W / 2 - 28 * mm, 30 * mm, W / 2 - 30 * mm], header=False))
+    story.append(
+        _tbl(
+            [
+                ["Case", f"{case.ref_no}: {case.title}", "Case ID", case.id],
+                ["Prepared by", creator.username if creator else "-", "Generated (UTC)", generated],
+                ["App version", __version__, "Config SHA-256", config_hash(cfg)[:32]],
+                ["Export ID", str(ex.id), "Selection", f"{len(faces)} faces, {len(hits)} confirmed matches"],
+            ],
+            [28 * mm, W / 2 - 28 * mm, 30 * mm, W / 2 - 30 * mm],
+            header=False,
+        )
+    )
     story.append(Spacer(1, 3 * mm))
     bands, calibrated = effective_bands(dict(cfg.search.bands))
-    mi = [["Model", "File", "SHA-256 (16)"]] + [[k, v.get("file", "-"), v.get("sha256") or "-"]
-                                                 for k, v in sorted(model_info.items())]
+    mi = [["Model", "File", "SHA-256 (16)"]] + [
+        [k, v.get("file", "-"), v.get("sha256") or "-"] for k, v in sorted(model_info.items())
+    ]
     story.append(Paragraph("Models and thresholds", H2))
     story.append(_tbl(mi, [35 * mm, 70 * mm, W - 105 * mm]))
-    story.append(Paragraph(
-        f"Grades: A &ge; {cfg.quality.grade_a}, B &ge; {cfg.quality.grade_b}, C below. Search bands (cosine): "
-        f"strong &ge; {bands['strong']:.3f}, possible &ge; {bands['possible']:.3f}, weak &ge; {bands['weak']:.3f}"
-        + ("" if calibrated else " <b>(uncalibrated defaults)</b>") + ".", BODY))
+    story.append(
+        Paragraph(
+            f"Grades: A &ge; {cfg.quality.grade_a}, B &ge; {cfg.quality.grade_b}, C below. Search bands (cosine): "
+            f"strong &ge; {bands['strong']:.3f}, possible &ge; {bands['possible']:.3f}, weak &ge; {bands['weak']:.3f}"
+            + ("" if calibrated else " <b>(uncalibrated defaults)</b>")
+            + ".",
+            BODY,
+        )
+    )
 
     # ---- sources
     clip_ids = []
@@ -169,16 +210,26 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
     for c in clips.values():
         p = c.probe_json or {}
         tm = c.timemap_json or {}
-        rows.append([
-            Paragraph(f"{c.orig_name}<br/>{c.kind}, {c.id[:8]}", SMALL),
-            Paragraph(c.orig_sha256, SMALL),
-            Paragraph(f"{c.analysis_sha256 or '-'}<br/>{c.proxy_sha256 or '-'}<br/>normalised: {c.normalised}", SMALL),
-            Paragraph(f"{p.get('format_name', '?')} / {p.get('video_codec', '?')} {p.get('width')}x{p.get('height')}"
-                      f"<br/>{p.get('avg_fps', 0):.3f} fps, {p.get('duration_s', 0):.1f} s", SMALL),
-            Paragraph(f"{tm.get('method', 'none')}; inliers {tm.get('inliers', 0)}; residual "
-                      f"{tm.get('residual_s', 0):.2f} s<br/>clock offset {c.clock_offset_s:+.1f} s (DVR - journal)"
-                      f"<br/>tz {tm.get('tz', '-')}", SMALL),
-        ])
+        rows.append(
+            [
+                Paragraph(f"{c.orig_name}<br/>{c.kind}, {c.id[:8]}", SMALL),
+                Paragraph(c.orig_sha256, SMALL),
+                Paragraph(
+                    f"{c.analysis_sha256 or '-'}<br/>{c.proxy_sha256 or '-'}<br/>normalised: {c.normalised}", SMALL
+                ),
+                Paragraph(
+                    f"{p.get('format_name', '?')} / {p.get('video_codec', '?')} {p.get('width')}x{p.get('height')}"
+                    f"<br/>{p.get('avg_fps', 0):.3f} fps, {p.get('duration_s', 0):.1f} s",
+                    SMALL,
+                ),
+                Paragraph(
+                    f"{tm.get('method', 'none')}; inliers {tm.get('inliers', 0)}; residual "
+                    f"{tm.get('residual_s', 0):.2f} s<br/>clock offset {c.clock_offset_s:+.1f} s (DVR - journal)"
+                    f"<br/>tz {tm.get('tz', '-')}",
+                    SMALL,
+                ),
+            ]
+        )
     story.append(_tbl(rows, [32 * mm, 40 * mm, 45 * mm, 30 * mm, W - 147 * mm]))
 
     # ---- transactions + best frames grouped by track
@@ -194,23 +245,40 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
         story.append(Paragraph(f"Track {tr.track_no} in {clip.orig_name}", H2))
         for t in txns:
             confirmer = s.get(User, t.confirmed_by) if t.confirmed_by else None
-            story.append(Paragraph(
-                f"Transaction <b>{t.txn_ref or t.id}</b>: journal time {t.txn_time_journal.isoformat(sep=' ')}"
-                f"{'' if t.amount is None else f', amount {t.amount:,.2f}'}; video PTS {_fmt_s(t.t_txn_pts)}; window "
-                f"-{t.window_before_s:.0f} s / +{t.window_after_s:.0f} s. Candidate confirmed by "
-                f"<b>{confirmer.username if confirmer else '-'}</b> at {t.confirmed_at.isoformat(sep=' ', timespec='seconds') if t.confirmed_at else '-'} (UTC).",
-                BODY))
-            cands = s.exec(select(CandidateRow).where(CandidateRow.transaction_id == t.id).order_by(CandidateRow.rank)).all()
+            story.append(
+                Paragraph(
+                    f"Transaction <b>{t.txn_ref or t.id}</b>: journal time {t.txn_time_journal.isoformat(sep=' ')}"
+                    f"{'' if t.amount is None else f', amount {t.amount:,.2f}'}; video PTS {_fmt_s(t.t_txn_pts)}; window "
+                    f"-{t.window_before_s:.0f} s / +{t.window_after_s:.0f} s. Candidate confirmed by "
+                    f"<b>{confirmer.username if confirmer else '-'}</b> at {t.confirmed_at.isoformat(sep=' ', timespec='seconds') if t.confirmed_at else '-'} (UTC).",
+                    BODY,
+                )
+            )
+            cands = s.exec(
+                select(CandidateRow).where(CandidateRow.transaction_id == t.id).order_by(CandidateRow.rank)
+            ).all()
             crow = [["Rank", "Track", "Score", "Parts", "Reasons"]]
             for c in cands:
                 ct = s.get(Track, c.track_id)
-                crow.append([str(c.rank), f"{ct.track_no}{' (chosen)' if ct.id == tid else ''}", f"{c.score:.3f}",
-                             Paragraph(", ".join(f"{k} {v:.2f}" for k, v in c.parts_json.items()), SMALL),
-                             Paragraph("; ".join(c.reasons_json), SMALL)])
+                crow.append(
+                    [
+                        str(c.rank),
+                        f"{ct.track_no}{' (chosen)' if ct.id == tid else ''}",
+                        f"{c.score:.3f}",
+                        Paragraph(", ".join(f"{k} {v:.2f}" for k, v in c.parts_json.items()), SMALL),
+                        Paragraph("; ".join(c.reasons_json), SMALL),
+                    ]
+                )
             story.append(_tbl(crow, [11 * mm, 20 * mm, 14 * mm, 55 * mm, W - 100 * mm]))
             story.append(Spacer(1, 2 * mm))
-            story.append(KeepTogether([Paragraph("ATM regions of interest at the transaction time", SMALL),
-                                       _roi_snapshot(clip, atm, t.t_txn_pts, W * 0.6, 60 * mm)]))
+            story.append(
+                KeepTogether(
+                    [
+                        Paragraph("ATM regions of interest at the transaction time", SMALL),
+                        _roi_snapshot(clip, atm, t.t_txn_pts, W * 0.6, 60 * mm),
+                    ]
+                )
+            )
         if tr.face_visible_frac is not None:
             story.append(Paragraph(f"Face visible in {tr.face_visible_frac:.0%} of the frames of this track.", BODY))
         story.append(Paragraph("Best frames (original pixels)", H2))
@@ -224,14 +292,22 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
                 + (f"<br/>caps: {'; '.join(f.caps_json)}" if f.caps_json else "")
                 + f"<br/>searchable: {'yes' if f.searchable else 'no'}"
                 + f"<br/>frame SHA-256 {(f.frame_sha256 or '-')[:24]}<br/>crop SHA-256 {(f.crop_sha256 or '-')[:24]}",
-                SMALL)
-            row = [[_frame_with_box(f, 62 * mm, 40 * mm), _img_from_path(paths.absp(f.crop_path), 30 * mm, 40 * mm),
-                    [meta, _bars(f.sub_json)]]]
+                SMALL,
+            )
+            row = [
+                [
+                    _frame_with_box(f, 62 * mm, 40 * mm),
+                    _img_from_path(paths.absp(f.crop_path), 30 * mm, 40 * mm),
+                    [meta, _bars(f.sub_json)],
+                ]
+            ]
             story.append(KeepTogether([_tbl(row, [64 * mm, 32 * mm, W - 96 * mm], header=False)]))
             story.append(Spacer(1, 2 * mm))
         used = sorted({fl_ for f in fl for fl_ in f.flags_json})
         if used:
-            story.append(Paragraph("Flag meanings: " + "; ".join(f"<b>{k}</b> {FLAG_HELP.get(k, '')}" for k in used), SMALL))
+            story.append(
+                Paragraph("Flag meanings: " + "; ".join(f"<b>{k}</b> {FLAG_HELP.get(k, '')}" for k in used), SMALL)
+            )
 
     # ---- confirmed matches
     if hits:
@@ -248,11 +324,33 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
                 f"Band <b>{h.band}</b>, score {h.score:.3f}<br/>match: {mc.orig_name}, track {tr.track_no}"
                 f"{'' if not m else f', PTS {m.pts:.2f} s, wall {m.wall_time or "-"}'}<br/>reviewed by "
                 f"<b>{rv.username if rv else '-'}</b> at {h.reviewed_at.isoformat(sep=' ', timespec='seconds') if h.reviewed_at else '-'}"
-                f"<br/>note: {h.note or '-'}", SMALL)
-            story.append(KeepTogether([_tbl([[
-                [Paragraph("query", CENTER), _img_from_path(paths.absp(q.crop_path) if q else None, 35 * mm, 40 * mm)],
-                [Paragraph("match", CENTER), _img_from_path(paths.absp(m.crop_path) if m else None, 35 * mm, 40 * mm)],
-                info]], [40 * mm, 40 * mm, W - 80 * mm], header=False), Spacer(1, 2 * mm)]))
+                f"<br/>note: {h.note or '-'}",
+                SMALL,
+            )
+            story.append(
+                KeepTogether(
+                    [
+                        _tbl(
+                            [
+                                [
+                                    [
+                                        Paragraph("query", CENTER),
+                                        _img_from_path(paths.absp(q.crop_path) if q else None, 35 * mm, 40 * mm),
+                                    ],
+                                    [
+                                        Paragraph("match", CENTER),
+                                        _img_from_path(paths.absp(m.crop_path) if m else None, 35 * mm, 40 * mm),
+                                    ],
+                                    info,
+                                ]
+                            ],
+                            [40 * mm, 40 * mm, W - 80 * mm],
+                            header=False,
+                        ),
+                        Spacer(1, 2 * mm),
+                    ]
+                )
+            )
 
     # ---- enhanced (separate, labelled)
     if include_enh and faces:
@@ -263,11 +361,27 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
             story.append(Paragraph("ENHANCED IMAGES: NOT ORIGINAL PIXELS, NOT USED FOR MATCHING", H2))
             story.append(Paragraph("Shown for orientation only. Generative restoration can alter identity.", WARN))
             for e in enh:
-                story.append(KeepTogether([_tbl([[
-                    _img_from_path(paths.absp(e.path), 60 * mm, 60 * mm),
-                    Paragraph(f"Enhancement {e.id} of face {e.face_id}<br/>method <b>{e.method}</b><br/>params "
-                              f"{e.params_json}<br/>SHA-256 {e.sha256[:32] if e.sha256 else '-'}", SMALL)]],
-                    [64 * mm, W - 64 * mm], header=False), Spacer(1, 2 * mm)]))
+                story.append(
+                    KeepTogether(
+                        [
+                            _tbl(
+                                [
+                                    [
+                                        _img_from_path(paths.absp(e.path), 60 * mm, 60 * mm),
+                                        Paragraph(
+                                            f"Enhancement {e.id} of face {e.face_id}<br/>method <b>{e.method}</b><br/>params "
+                                            f"{e.params_json}<br/>SHA-256 {e.sha256[:32] if e.sha256 else '-'}",
+                                            SMALL,
+                                        ),
+                                    ]
+                                ],
+                                [64 * mm, W - 64 * mm],
+                                header=False,
+                            ),
+                            Spacer(1, 2 * mm),
+                        ]
+                    )
+                )
 
     # ---- behaviour (experimental)
     events = s.exec(select(BehaviourEvent).where(BehaviourEvent.clip_id.in_(list(clips.keys())))).all() if clips else []
@@ -280,9 +394,17 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
             wall = ""
             if tm:
                 wall = " | " + from_epoch(tm["a"] + tm["b"] * e.t_start, tm["tz"]).strftime("%Y-%m-%d %H:%M:%S")
-            rows.append([Paragraph(c.orig_name, SMALL), e.type, f"{e.t_start:.1f}-{e.t_end:.1f} s{wall}",
-                         ", ".join(str(x) for x in (e.details_json or {}).get("track_nos", [])),
-                         Paragraph(", ".join(f"{k}: {v}" for k, v in (e.details_json or {}).items() if k != "track_nos"), SMALL)])
+            rows.append(
+                [
+                    Paragraph(c.orig_name, SMALL),
+                    e.type,
+                    f"{e.t_start:.1f}-{e.t_end:.1f} s{wall}",
+                    ", ".join(str(x) for x in (e.details_json or {}).get("track_nos", [])),
+                    Paragraph(
+                        ", ".join(f"{k}: {v}" for k, v in (e.details_json or {}).items() if k != "track_nos"), SMALL
+                    ),
+                ]
+            )
         story.append(_tbl(rows, [35 * mm, 25 * mm, 40 * mm, 15 * mm, W - 115 * mm]))
 
     story.append(Spacer(1, 6 * mm))
@@ -292,11 +414,23 @@ def build_pdf(s: Session, ex: Export, out: Path, cfg, model_info: dict) -> None:
     def footer(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
-        canvas.drawString(15 * mm, 8 * mm, f"Case {case.ref_no} | export {ex.id} | generated {generated} | "
-                                           "investigative lead, requires human verification")
+        canvas.drawString(
+            15 * mm,
+            8 * mm,
+            f"Case {case.ref_no} | export {ex.id} | generated {generated} | "
+            "investigative lead, requires human verification",
+        )
         canvas.drawRightString(A4[0] - 15 * mm, 8 * mm, f"page {doc.page}")
         canvas.restoreState()
 
-    doc = SimpleDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm,
-                            bottomMargin=14 * mm, title=f"Evidence sheet {case.ref_no}", author="atmcctv")
+    doc = SimpleDocTemplate(
+        str(out),
+        pagesize=A4,
+        leftMargin=15 * mm,
+        rightMargin=15 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+        title=f"Evidence sheet {case.ref_no}",
+        author="atmcctv",
+    )
     doc.build(story, onFirstPage=footer, onLaterPages=footer)

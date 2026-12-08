@@ -11,6 +11,7 @@ Outputs
     calibration metadata (date, dataset hash, EER, pair counts).
 Also reports clothing/background leakage: genuine scores for same-session vs cross-session pairs.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -58,6 +59,7 @@ def main():
     a = ap.parse_args()
 
     from sqlmodel import select
+
     from atmcctv.db.models import Clip, FaceRow, Template, Track
     from atmcctv.db.session import read_session
     from atmcctv.settings import CALIBRATION
@@ -71,14 +73,17 @@ def main():
         if t.track_id not in ident or ident[t.track_id].startswith("unknown"):
             continue
         T[t.track_id] = np.frombuffer(t.vector, np.float32)
-        F[t.track_id] = [np.frombuffer(f.embedding, np.float32) for f in (s.get(FaceRow, i) for i in t.face_ids_json)
-                         if f is not None and f.embedding is not None]
+        F[t.track_id] = [
+            np.frombuffer(f.embedding, np.float32)
+            for f in (s.get(FaceRow, i) for i in t.face_ids_json)
+            if f is not None and f.embedding is not None
+        ]
         tr = s.get(Track, t.track_id)
         sess[t.track_id] = sessions.get(s.get(Clip, tr.clip_id).orig_name, tr.clip_id)
     ids = sorted(T)
     gen, imp, gen_same, gen_cross = [], [], [], []
     for i, x in enumerate(ids):
-        for y in ids[i + 1:]:
+        for y in ids[i + 1 :]:
             sc = track_score(T[x], F[x], T[y], F[y])
             if ident[x] == ident[y]:
                 gen.append(sc)
@@ -93,31 +98,52 @@ def main():
         sys.exit(f"not enough labelled pairs (genuine {len(gen)}, impostor {len(imp)}); label more tracks first")
     gen_a, imp_a = np.array(gen), np.array(imp)
     e, et = eer(gen_a, imp_a)
-    bands = {"strong": round(thr_at_fmr(imp_a, 0.001), 4), "possible": round(thr_at_fmr(imp_a, 0.01), 4),
-             "weak": round(thr_at_fmr(imp_a, 0.05), 4)}
-    fiqa = np.array([f.raw_json.get("fiqa_raw") for f in s.exec(select(FaceRow)).all()
-                     if f.raw_json.get("fiqa_raw") is not None], np.float64)
-    fiqa_bounds = [round(float(np.percentile(fiqa, 5)), 4), round(float(np.percentile(fiqa, 95)), 4)] if len(fiqa) >= 50 else None
+    bands = {
+        "strong": round(thr_at_fmr(imp_a, 0.001), 4),
+        "possible": round(thr_at_fmr(imp_a, 0.01), 4),
+        "weak": round(thr_at_fmr(imp_a, 0.05), 4),
+    }
+    fiqa = np.array(
+        [f.raw_json.get("fiqa_raw") for f in s.exec(select(FaceRow)).all() if f.raw_json.get("fiqa_raw") is not None],
+        np.float64,
+    )
+    fiqa_bounds = (
+        [round(float(np.percentile(fiqa, 5)), 4), round(float(np.percentile(fiqa, 95)), 4)] if len(fiqa) >= 50 else None
+    )
     digest = hashlib.sha256(json.dumps(labels, sort_keys=True).encode()).hexdigest()
     print(f"pairs: {len(gen)} genuine, {len(imp)} impostor; EER {e:.3f} at {et:.3f}")
-    print(f"TAR at bands: strong {np.mean(gen_a >= bands['strong']):.2f}, possible {np.mean(gen_a >= bands['possible']):.2f}, "
-          f"weak {np.mean(gen_a >= bands['weak']):.2f}")
+    print(
+        f"TAR at bands: strong {np.mean(gen_a >= bands['strong']):.2f}, possible {np.mean(gen_a >= bands['possible']):.2f}, "
+        f"weak {np.mean(gen_a >= bands['weak']):.2f}"
+    )
     print(f"bands: {bands}; fiqa bounds: {fiqa_bounds}")
     if gen_same or gen_cross:
-        print(f"leakage check: genuine same-session mean {np.mean(gen_same) if gen_same else float('nan'):.3f} (n={len(gen_same)}), "
-              f"cross-session mean {np.mean(gen_cross) if gen_cross else float('nan'):.3f} (n={len(gen_cross)}). "
-              "A large gap means scores also reflect clothing/background, not only faces.")
-    out = {"search": {"bands": bands},
-           "calibration": {"date": datetime.now(timezone.utc).isoformat(timespec="seconds"), "labels_sha256": digest,
-                           "eer": round(e, 4), "n_genuine": len(gen), "n_impostor": len(imp),
-                           "n_genuine_same_session": len(gen_same), "n_genuine_cross_session": len(gen_cross)}}
+        print(
+            f"leakage check: genuine same-session mean {np.mean(gen_same) if gen_same else float('nan'):.3f} (n={len(gen_same)}), "
+            f"cross-session mean {np.mean(gen_cross) if gen_cross else float('nan'):.3f} (n={len(gen_cross)}). "
+            "A large gap means scores also reflect clothing/background, not only faces."
+        )
+    out = {
+        "search": {"bands": bands},
+        "calibration": {
+            "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "labels_sha256": digest,
+            "eer": round(e, 4),
+            "n_genuine": len(gen),
+            "n_impostor": len(imp),
+            "n_genuine_same_session": len(gen_same),
+            "n_genuine_cross_session": len(gen_cross),
+        },
+    }
     if fiqa_bounds:
         out["quality"] = {"fiqa_bounds": fiqa_bounds}
     if a.dry_run:
         print(yaml.safe_dump(out, sort_keys=False))
         return
-    CALIBRATION.write_text("# written by scripts/calibrate.py; merged over default.yaml\n" + yaml.safe_dump(out, sort_keys=False),
-                           encoding="utf-8")
+    CALIBRATION.write_text(
+        "# written by scripts/calibrate.py; merged over default.yaml\n" + yaml.safe_dump(out, sort_keys=False),
+        encoding="utf-8",
+    )
     print("wrote", CALIBRATION)
 
 

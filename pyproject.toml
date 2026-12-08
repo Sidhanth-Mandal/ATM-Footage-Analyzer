@@ -15,7 +15,9 @@ dependencies = [
   "av",
   "opencv-python",
   "numpy",
-  "faiss-cpu",
+  "pymilvus[milvus-lite]==3.0.3",
+  "milvus-lite==3.2.2",   # named explicitly: the pymilvus extra is skipped on Windows
+  "transformers>=4.49",   # SigLIP 2 appearance embeddings
   "fastapi",
   "uvicorn[standard]",
   "sqlmodel",
@@ -33,7 +35,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "ruff"]
 
 [project.scripts]
 atmcctv = "atmcctv.cli:main"
@@ -44,3 +46,24 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = [
+  "E501",   # line length is the formatter's job; the rest are long strings and comments
+  "E731",   # small lambdas assigned to names are used on purpose
+  "E741",   # short names like `l` in numeric code
+]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["E402"]   # scripts put src/ on sys.path before importing atmcctv
+# subprocess scripts for the separate recon env: import order there is deliberate (shims before torch/FLAME)
+"src/atmcctv/recon/ext/*" = ["I001", "E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["atmcctv"]

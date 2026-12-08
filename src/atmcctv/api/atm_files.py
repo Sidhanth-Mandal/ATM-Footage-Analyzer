@@ -1,4 +1,5 @@
 """Optional file-based ATM setup: config/atms/<atm_code>.yaml is upserted into the atm table."""
+
 from __future__ import annotations
 
 import yaml
@@ -32,7 +33,8 @@ def sync_atm_files() -> dict:
             a.ocr_roi_json, a.date_order, a.tz, a.metadata_is_end = b.ocr_roi, b.date_order, b.tz, b.metadata_is_end
             s.add(a)
             s.flush()
-            audit.append(s, "atm_synced_from_file", role="system", object_type="atm", object_id=a.id,
-                         details={"file": p.name})
+            audit.append(
+                s, "atm_synced_from_file", role="system", object_type="atm", object_id=a.id, details={"file": p.name}
+            )
         done.append(b.atm_code)
     return {"synced": done, "errors": errors}

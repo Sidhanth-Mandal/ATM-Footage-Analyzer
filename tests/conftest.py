@@ -21,4 +21,5 @@ def tmp_root() -> Path:
 @pytest.fixture()
 def cfg():
     from atmcctv.settings import load_config
+
     return load_config()

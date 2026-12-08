@@ -1,4 +1,5 @@
 """Transaction linking: rank person tracks by how likely they performed the transaction."""
+
 from __future__ import annotations
 
 import math
@@ -67,8 +68,17 @@ def hand(s: TrackSample, W: int, H: int, rois: dict) -> bool:
     return False
 
 
-def score_tracks(tracks: list[PersonTrack], t_txn: float, before_s: float, after_s: float, rois: dict,
-                 camera_type: str, W: int, H: int, cfg) -> list[Candidate]:
+def score_tracks(
+    tracks: list[PersonTrack],
+    t_txn: float,
+    before_s: float,
+    after_s: float,
+    rois: dict,
+    camera_type: str,
+    W: int,
+    H: int,
+    cfg,
+) -> list[Candidate]:
     w0, w1 = t_txn - before_s, t_txn + after_s
     wlen = max(1e-6, w1 - w0)
     weights = dict(cfg.linking.weights[camera_type])
@@ -95,13 +105,17 @@ def score_tracks(tracks: list[PersonTrack], t_txn: float, before_s: float, after
             parts["hand"] = hd
         score = sum(weights.get(k, 0.0) * v for k, v in parts.items())
         best = max(near_s, key=lambda s: float((s.bbox[2] - s.bbox[0]) * (s.bbox[3] - s.bbox[1])))
-        reasons = [f"near the machine in {dwell:.0%} of window samples",
-                   f"closest near-field moment {dmin:.1f} s from the transaction"]
+        reasons = [
+            f"near the machine in {dwell:.0%} of window samples",
+            f"closest near-field moment {dmin:.1f} s from the transaction",
+        ]
         if camera_type == "lobby":
             reasons.append(f"wrist in keypad/cash/card slot in {hd:.0%} of window samples")
         if t.source == "face":
             reasons.append("face-only track (no person box)")
-        cands.append(Candidate(t.track_id, float(score), {k: float(v) for k, v in parts.items()}, float(best.pts), reasons))
+        cands.append(
+            Candidate(t.track_id, float(score), {k: float(v) for k, v in parts.items()}, float(best.pts), reasons)
+        )
     cands.sort(key=lambda c: -c.score)
     top_k = int(cfg.linking.top_k)
     eps = float(cfg.linking.tie_eps)

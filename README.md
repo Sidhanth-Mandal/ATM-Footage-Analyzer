@@ -1,9 +1,6 @@
-# PS04: ATM CCTV suspect face extraction
+# PS04: ATM CCTV suspect face & appearance analyzer
 
-Local, offline investigator tool. It ingests ATM CCTV footage, finds the person who made a given transaction,
-extracts and grades their best face frames, flags unreliable faces, searches other clips for possible matches and
-exports a hash-stamped evidence sheet. Every step that names a person needs a human decision; results are
-"candidate leads", never identifications.
+Local, offline investigator tool. It ingests ATM CCTV footage, tracks every person (whole-body + face), describes clothing, accessories and suspicious activity episodes with Qwen3-VL-4B, finds the person who made a given transaction, extracts and grades their best face frames, supports natural-language People Search and face matching across clips via Milvus, and exports a hash-stamped evidence sheet. Every step that names a person or confirms an alert needs a human decision; results are "candidate leads", never identifications.
 
 Design docs and demo screenshots are kept local for now (the `docs/` folder is git-ignored).
 
@@ -11,13 +8,16 @@ Design docs and demo screenshots are kept local for now (the `docs/` folder is g
 
 | Part | Where | Notes |
 |---|---|---|
-| Core pipeline (no DB/HTTP) | `src/atmcctv/core/` | ingest, time map, detection view, coarse pass, linking, dense pass, quality, flags, selection, embeddings, FAISS index, enhancement, behaviour |
-| Job handlers + GPU worker | `src/atmcctv/jobs.py`, `worker.py` | one process owns all models, runs one job at a time |
-| API | `src/atmcctv/api/` | FastAPI on `127.0.0.1:8000`, all routes under `/api`; never imports torch/onnxruntime |
+| Core pipeline (no DB/HTTP) | `src/atmcctv/core/` | ingest, time map, detection view, coarse pass, body capture & tamper monitor, linking, dense pass, quality, flags, selection, embeddings, Milvus index (`index.py`), enhancement, behaviour |
+| Appearance & alerts | `src/atmcctv/appearance/`, `src/atmcctv/vlm/` | Qwen3-VL-4B (`llama-server`), SigLIP 2 image/text embeddings, hybrid People Search (dense + BM25 + structured attributes), episode suspicion audit & risk fusion |
+| Job handlers + GPU worker | `src/atmcctv/jobs.py`, `worker.py` | one process owns all models, runs one job at a time (releases GPU models before starting `llama-server`, stops idle VLM) |
+| API | `src/atmcctv/api/` | FastAPI on `127.0.0.1:8000`, all routes under `/api` |
 | DB + audit | `src/atmcctv/db/`, `audit.py` | SQLite WAL, hash-chained audit log |
+| Vectors | `data/milvus` | Milvus Lite gRPC server on `127.0.0.1:19530` (`faces`, `templates`, `appearance` collections) |
 | Evidence PDF | `src/atmcctv/evidence.py` | ReportLab |
 | Frontend | `frontend/` | React 18 + TS + Vite + TanStack Query + Tailwind; types generated from OpenAPI |
-| Scripts | `scripts/` | model download, Kaggle fetch, format set, labelling, calibration, evaluation, smoke test |
+| CLI | `src/atmcctv/cli.py`, `appearance/cli.py` | single-clip analysis, admin tasks, and batch indexing / search / alert listing with HTML dashboards (see below) |
+| Scripts | `scripts/` | model download, Kaggle fetch, format set, labelling, calibration, evaluation, smoke test; one-off benchmarks and research scripts live in `scripts/experiments/` |
 
 ## Quick start (Windows)
 
@@ -37,7 +37,7 @@ Python 3.12, Node.js 18+, and FFmpeg on `PATH`.
    ```
    `start.bat` generates `ATMCCTV_SECRET` for you if it is missing. The admin password is only used while the
    user table is empty; the first admin user is `admin`.
-4. Double-click `start.bat` (or run it from PowerShell). It opens three windows: API, GPU worker and the Vite dev
+4. Double-click `start.bat` (or run it from PowerShell). It opens four windows: Milvus Lite, API, GPU worker and the Vite dev
    server.
 5. Open http://127.0.0.1:5173 and sign in as `admin`.
 
@@ -51,19 +51,20 @@ $env:VIRTUAL_ENV = "$PWD\.venv"
 # onnxruntime-gpu 1.32 is built for CUDA 13, so torch must be the cu130 build (cu128 makes ORT fall back to CPU)
 uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 uv pip install -e ".[dev]"
-.venv\Scripts\python scripts\download_models.py      # caches every weight in models/ (about 1.5 GB)
+.venv\Scripts\python scripts\download_models.py      # caches face, pose, SigLIP 2 and Qwen3-VL-4B GGUF weights in models/
 cd frontend; npm install; npm run build; cd ..
 ```
 
-FFmpeg (with `h264_nvenc`) must be on `PATH`. The proxy encoder falls back to libx264 when NVENC is unavailable.
+For whole-person appearance descriptions (`describe` job), unpack a CUDA build of `llama.cpp` (`llama-server.exe`) into `<ATMCCTV_TOOLS_DIR>\llama.cpp\` (default `C:\ATMCCTV\tools\llama.cpp\`). FFmpeg (with `h264_nvenc`) must be on `PATH`. The proxy encoder falls back to libx264 when NVENC is unavailable.
 
 ## Run
 
 ```powershell
 $env:ATMCCTV_SECRET = "<random string, 32+ chars>"      # required; the API refuses to start without it
 $env:ATMCCTV_ADMIN_PASSWORD = "<first admin password>"   # only used when the user table is empty
-.venv\Scripts\python -m uvicorn atmcctv.api.main:app --host 127.0.0.1 --port 8000   # terminal 1
-.venv\Scripts\python -m atmcctv.worker                                              # terminal 2
+.venv\Scripts\milvus-lite.exe server --data-dir data\milvus --port 19530            # terminal 1
+.venv\Scripts\python -m uvicorn atmcctv.api.main:app --host 127.0.0.1 --port 8000   # terminal 2
+.venv\Scripts\python -m atmcctv.worker                                              # terminal 3
 ```
 
 Open http://127.0.0.1:8000 (the API serves `frontend/dist`). For frontend development run `npm run dev` in
@@ -72,12 +73,30 @@ Open http://127.0.0.1:8000 (the API serves `frontend/dist`). For frontend develo
 
 More users: Admin page, or `atmcctv create-user <name> --role investigator`.
 
+### Command line (no browser)
+
+```powershell
+atmcctv extract-episodes <video|dir> --json-out data\episodes.json   # people-present windows only, no database
+atmcctv index <video|dir> --case CASE-REF [--faces] [--atm CODE]      # register clips + run the whole job graph here
+atmcctv search "blue tshirt backpack" --case CASE-REF --top-k 10      # People Search from the terminal
+atmcctv list-suspicious --min-score 38                                # flagged episodes
+atmcctv list-episodes; atmcctv list-tracks
+```
+
+`index`, `search` and `list-suspicious` also write a self-contained HTML dashboard (alert cards with scene
+snapshots, person cards with clothing/accessory badges and keyframes) to `data\reports\` (or `--report FILE`).
+`index` runs the case's jobs in its own process, so stop the GPU worker while it runs.
+
 ## Workflow
 
 1. **Cases → New case**, then upload footage. Choose *transaction clip* for the footage around the withdrawal and
    *gallery clip* for other footage to search. Pick the ATM (camera type, ROIs, time zone).
 2. Ingest runs automatically: SHA-256, ffprobe, trial decode, normalisation (VFR, interlaced, raw streams,
    vendor containers), browser proxy. Proprietary or encrypted files get an error with vendor export steps.
+   Tracking then finds the people-present windows first (`coarse.presence: motion`: the person detector only
+   runs on frames with motion plus a 4 s heartbeat, and people printed on wall posters are rejected) and runs
+   the tracked pose + face pass only inside them. `coarse.presence: scan` restores the detector-on-every-frame
+   finder.
 3. **Setup**: check the time mapping (OCR of the timestamp overlay, `creation_time` metadata, or a manual start
    time) and set the clock offset (DVR clock − journal clock). For lobby cameras draw the ATM zone, keypad, cash
    and card slot polygons on a frame.
@@ -85,15 +104,18 @@ More users: Admin page, or `atmcctv create-user <name> --role investigator`.
    and reasons. The investigator confirms one track.
 5. **Best frames**: the confirmed track is processed at full frame rate. Each face shows grade, total, six
    sub-scores and reliability flags. Optional enhancement creates a separate, bannered copy.
-6. **Search**: select searchable faces → strong / possible / weak possible matches in indexed clips, plus a
-   "not comparable" list. Each match must be confirmed or rejected by a reviewer.
+6. **Search & Alerts**:
+   - **Face search**: select searchable faces → strong / possible / weak possible matches in indexed clips, plus a "not comparable" list. Each match must be confirmed or rejected by a reviewer.
+   - **People Search**: natural-language hybrid search across tracked people (`"blue shirt"`, `"backpack"`, `"white t-shirt blue jeans"`) combining SigLIP 2 embeddings, Milvus BM25, and Qwen3-VL structured attributes.
+   - **Case Alerts**: review suspicious activity episodes (risk level, categories, reasoning, 4 scene snapshots, people seen) and confirm or dismiss alerts.
 7. **Export**: choose faces and confirmed matches → PDF evidence sheet with hashes, time mapping, candidate table,
    sub-scores, flags, reviewers and disclaimer. The PDF hash goes into the audit log.
 
 ## Verification
 
 ```powershell
-.venv\Scripts\python -m pytest tests/unit              # quality maths, time map, linking, audit chain, RBAC, embedding guard
+.venv\Scripts\python -m pytest tests/unit              # quality maths, time map, linking, audit chain, RBAC, embedding guard, presence finder
+.venv\Scripts\ruff check src scripts tests; .venv\Scripts\ruff format --check src scripts tests
 .venv\Scripts\python scripts\make_formats.py           # 16 format/edge-case files in samples/formats
 .venv\Scripts\python scripts\evaluate.py --ingest      # accept/reject + error code per file
 .venv\Scripts\python scripts\evaluate.py --timemap-synthetic

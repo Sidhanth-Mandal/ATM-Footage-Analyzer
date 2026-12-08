@@ -2,6 +2,7 @@
 
 Only detectors see this view. Scoring, crops and evidence always use original pixels.
 """
+
 from __future__ import annotations
 
 import cv2

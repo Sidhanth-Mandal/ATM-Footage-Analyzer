@@ -1,4 +1,5 @@
 """Transactions, candidates, confirmation, tracks, faces, enhancement."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
@@ -8,7 +9,7 @@ from sqlmodel import Session, select
 from ... import audit, paths
 from ...core.linking import near
 from ...core.persons import load_tracks
-from ...db.models import Atm, CandidateRow, Clip, Enhancement, FaceRow, Track, Transaction, User, now
+from ...db.models import Atm, CandidateRow, Clip, Enhancement, FaceRow, Track, User, now
 from ...db.session import write_session
 from ...queue import enqueue
 from ...settings import get_config
@@ -45,15 +46,29 @@ def confirm(txn_id: int, body: ConfirmIn, u: User = Depends(investigator)):
         tr = s.get(Track, body.track_id)
         if not tr or tr.clip_id != c.id:
             raise APIError(400, "BAD_TRACK", "track is not in this clip")
-        cand = s.exec(select(CandidateRow).where(CandidateRow.transaction_id == t.id,
-                                                 CandidateRow.track_id == tr.id)).first()
+        cand = s.exec(
+            select(CandidateRow).where(CandidateRow.transaction_id == t.id, CandidateRow.track_id == tr.id)
+        ).first()
         prev = t.chosen_track_id
         t.chosen_track_id, t.confirmed_by, t.confirmed_at, t.status = tr.id, u.id, now(), "confirmed"
         j = enqueue(s, "dense", {"transaction_id": t.id, "track_id": tr.id}, case_id=c.case_id, user_id=u.id)
-        audit.append(s, "candidate_confirmed", user_id=u.id, role=u.role, object_type="transaction", object_id=t.id,
-                     details={"track_id": tr.id, "track_no": tr.track_no, "previous_track_id": prev,
-                              "candidate_rank": cand.rank if cand else None,
-                              "candidate_score": cand.score if cand else None, "note": body.note, "job_id": j.id})
+        audit.append(
+            s,
+            "candidate_confirmed",
+            user_id=u.id,
+            role=u.role,
+            object_type="transaction",
+            object_id=t.id,
+            details={
+                "track_id": tr.id,
+                "track_no": tr.track_no,
+                "previous_track_id": prev,
+                "candidate_rank": cand.rank if cand else None,
+                "candidate_score": cand.score if cand else None,
+                "note": body.note,
+                "job_id": j.id,
+            },
+        )
         return serial.job(j)
 
 
@@ -74,14 +89,23 @@ def track_samples(track_id: int, u: User = Depends(viewer), s: Session = Depends
     cfg = get_config()
     cam = atm.camera_type if atm else "fascia"
     rois = (atm.rois_json if atm else {}) or {}
-    return S.TrackSamplesOut(track_id=t.id, track_no=t.track_no, pts=[x.pts for x in pt.samples],
-                             bbox=[[float(v) for v in x.bbox] for x in pt.samples],
-                             near=[near(x, cam, int(meta["width"]), int(meta["height"]), rois, cfg) for x in pt.samples])
+    return S.TrackSamplesOut(
+        track_id=t.id,
+        track_no=t.track_no,
+        pts=[x.pts for x in pt.samples],
+        bbox=[[float(v) for v in x.bbox] for x in pt.samples],
+        near=[near(x, cam, int(meta["width"]), int(meta["height"]), rois, cfg) for x in pt.samples],
+    )
 
 
 @router.get("/tracks/{track_id}/faces", response_model=list[S.FaceOut])
-def track_faces(track_id: int, selected: bool | None = Query(default=None), purpose: str | None = None,
-                u: User = Depends(viewer), s: Session = Depends(get_db)):
+def track_faces(
+    track_id: int,
+    selected: bool | None = Query(default=None),
+    purpose: str | None = None,
+    u: User = Depends(viewer),
+    s: Session = Depends(get_db),
+):
     t, _ = track_or_404(s, u, track_id)
     q = select(FaceRow).where(FaceRow.track_id == t.id)
     if selected is not None:
@@ -108,8 +132,15 @@ def enhance(face_id: int, body: S.EnhanceIn, u: User = Depends(investigator)):
         s.add(e)
         s.flush()
         j = enqueue(s, "enhance", {"enhancement_id": e.id}, case_id=c.case_id, user_id=u.id)
-        audit.append(s, "enhancement_requested", user_id=u.id, role=u.role, object_type="face", object_id=f.id,
-                     details={"enhancement_id": e.id, "method": body.method, "params": params, "job_id": j.id})
+        audit.append(
+            s,
+            "enhancement_requested",
+            user_id=u.id,
+            role=u.role,
+            object_type="face",
+            object_id=f.id,
+            details={"enhancement_id": e.id, "method": body.method, "params": params, "job_id": j.id},
+        )
         return serial.enhancement(e, j.id)
 
 
@@ -122,9 +153,16 @@ def list_enhancements(face_id: int, u: User = Depends(viewer), s: Session = Depe
 @router.get("/clips/{clip_id}/faces", response_model=list[S.FaceOut])
 def clip_faces(clip_id: str, u: User = Depends(viewer), s: Session = Depends(get_db)):
     from ..deps import clip_or_404
+
     c = clip_or_404(s, u, clip_id)
-    return [serial.face(s, f) for f in s.exec(select(FaceRow).where(FaceRow.clip_id == c.id, FaceRow.selected == True)  # noqa: E712
-                                               .order_by(FaceRow.total.desc())).all()]
+    return [
+        serial.face(s, f)
+        for f in s.exec(
+            select(FaceRow)
+            .where(FaceRow.clip_id == c.id, FaceRow.selected == True)  # noqa: E712
+            .order_by(FaceRow.total.desc())
+        ).all()
+    ]
 
 
 __all__ = ["router", "Clip"]

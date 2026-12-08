@@ -1,4 +1,5 @@
 """Request dependencies: DB sessions, current user, RBAC, case membership, errors."""
+
 from __future__ import annotations
 
 from typing import Iterator
@@ -67,6 +68,7 @@ def require_role(min_role: str):
         if RANK.get(u.role, -1) < RANK[min_role]:
             raise APIError(403, "FORBIDDEN", f"requires role {min_role}")
         return u
+
     return dep
 
 

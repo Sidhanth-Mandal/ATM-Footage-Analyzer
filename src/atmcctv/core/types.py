@@ -32,7 +32,7 @@ class ProbeResult:
     decoded_test_frames: int
     vendor: str | None
     problems: list[str] = field(default_factory=list)
-    raw_stream: str | None = None   # "h264" | "hevc" when the file is an elementary stream
+    raw_stream: str | None = None  # "h264" | "hevc" when the file is an elementary stream
 
     def to_json(self) -> dict:
         d = dataclasses.asdict(self)
@@ -42,8 +42,12 @@ class ProbeResult:
 
 
 IngestErrorCode = Literal[
-    "UNSUPPORTED_CONTAINER", "ENCRYPTED_OR_PROPRIETARY", "NO_VIDEO_STREAM",
-    "CORRUPT", "PLAYLIST_REJECTED", "TOO_LARGE",
+    "UNSUPPORTED_CONTAINER",
+    "ENCRYPTED_OR_PROPRIETARY",
+    "NO_VIDEO_STREAM",
+    "CORRUPT",
+    "PLAYLIST_REJECTED",
+    "TOO_LARGE",
 ]
 
 
@@ -73,7 +77,7 @@ class IngestResult:
 @dataclass
 class TimeMap:
     method: Literal["ocr", "metadata", "manual"]
-    a: float            # wall_epoch_s = a + b * pts_s
+    a: float  # wall_epoch_s = a + b * pts_s
     b: float
     tz: str
     inliers: int
@@ -97,11 +101,11 @@ class TimeMap:
 @dataclass
 class TrackSample:
     pts: float
-    bbox: np.ndarray          # xyxy pixels
-    kpts: np.ndarray          # (17, 3) x, y, conf (zeros for face tracks)
+    bbox: np.ndarray  # xyxy pixels
+    kpts: np.ndarray  # (17, 3) x, y, conf (zeros for face tracks)
     conf: float
     touches_top: bool
-    face_bbox: np.ndarray | None = None   # linked face box (fascia mode), xyxy
+    face_bbox: np.ndarray | None = None  # linked face box (fascia mode), xyxy
     face_iod: float = 0.0
 
 
@@ -141,17 +145,17 @@ class FaceObs:
     bbox: np.ndarray
     lmk5: np.ndarray
     det_conf: float
-    aligned: np.ndarray                 # 112x112 BGR from ORIGINAL pixels
-    raw_crop: np.ndarray                # unresized crop + 25% margin, original pixels
+    aligned: np.ndarray  # 112x112 BGR from ORIGINAL pixels
+    raw_crop: np.ndarray  # unresized crop + 25% margin, original pixels
     head_out_of_frame: bool
     frame_shape: tuple[int, int] = (0, 0)
     touches_edge: bool = False
     detview_corrected: bool = False
     frame_p95_luma: float = 0.0
     face_crop: np.ndarray | None = None  # square crop (+15%) for pose/parsing/attributes (original pixels)
-    head_crop: np.ndarray | None = None  # face box x2.2 for open-vocabulary headwear checks
+    head_crop: np.ndarray | None = None  # unused (headwear is described per person by the appearance stage)
     face_crop_origin: tuple[int, int] = (0, 0)  # (x0, y0) of face_crop in frame coordinates
-    frame: np.ndarray | None = None      # full original frame; kept only for faces that may be selected
+    frame: np.ndarray | None = None  # full original frame; kept only for faces that may be selected
 
 
 @dataclass

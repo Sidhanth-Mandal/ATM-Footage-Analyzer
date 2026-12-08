@@ -1,4 +1,5 @@
 """Role matrix: every state-changing route returns 403 for viewer; membership hides other cases."""
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -6,15 +7,18 @@ from fastapi.testclient import TestClient
 @pytest.fixture(scope="module")
 def client():
     from atmcctv.api.main import app
+
     with TestClient(app) as c:
         yield c
 
 
 def _mkuser(name, role):
     from sqlmodel import select
+
     from atmcctv.api.auth import hash_password
     from atmcctv.db.models import User
     from atmcctv.db.session import init_db, write_session
+
     init_db()
     with write_session() as s:
         if not s.exec(select(User).where(User.username == name)).first():
@@ -43,6 +47,8 @@ WRITE_ROUTES = [
     ("put", "/api/clips/c1/timemap", {"clock_offset_s": 1}),
     ("post", "/api/clips/c1/transactions", [{"txn_time": "2026-01-01T10:00:00"}]),
     ("post", "/api/clips/c1/behaviour", None),
+    ("post", "/api/clips/c1/describe", None),
+    ("post", "/api/episodes/1/review", {"decision": "confirmed"}),
     ("post", "/api/transactions/1/confirm", {"track_id": 1}),
     ("post", "/api/faces/1/enhance", {"method": "clahe"}),
     ("post", "/api/search", {"case_id": "x", "face_ids": [1]}),
@@ -58,8 +64,11 @@ def test_viewer_gets_403_on_every_write_route(client, tokens):
     case = client.post("/api/cases", json={"ref_no": "R1", "title": "t"}, headers=tokens["inv"]).json()["id"]
     for method, path, body in WRITE_ROUTES:
         p = path.format(case=case)
-        r = getattr(client, method)(p, json=body, headers=tokens["view"]) if body is not None else \
-            getattr(client, method)(p, headers=tokens["view"])
+        r = (
+            getattr(client, method)(p, json=body, headers=tokens["view"])
+            if body is not None
+            else getattr(client, method)(p, headers=tokens["view"])
+        )
         assert r.status_code == 403, (method, p, r.status_code, r.text)
     files = {"file": ("a.mp4", b"\x00" * 10, "video/mp4")}
     r = client.post(f"/api/cases/{case}/clips", files=files, headers=tokens["view"])

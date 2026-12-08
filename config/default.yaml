@@ -1,7 +1,7 @@
-app:
+﻿app:
   version: "0.1.0"
   data_dir: data
-  models_dir: models
+  models_dir: C:/ATMCCTV/models   # override with ATMCCTV_MODELS_DIR
   host: 127.0.0.1
   port: 8000
   cors_origins: ["http://127.0.0.1:5173", "http://localhost:5173"]
@@ -9,13 +9,11 @@ app:
 
 models:
   person_pose: yolo26s-pose.pt
-  open_vocab: yoloe-26s-seg.pt
   face_detector: scrfd_10g
   recognizer: adaface_ir101
   fiqa: ediffiqa_m
   head_pose: headpose_resnet18
   parser: parsing_resnet18
-  attrib: face_attrib_net
   gfpgan: gfpgan_1.4.onnx
   half: true
   require_gpu: true
@@ -29,6 +27,8 @@ ingest:
   ffmpeg_timeout_s: 3600
 
 timemap:
+  start_only: true           # burned-in clock: read only the first start_s seconds, assume real-time rate
+  start_s: 10
   ocr_every_s: 2.0
   ransac_tol_s: 1.5
   min_inliers: 5
@@ -47,7 +47,37 @@ coarse:
   min_track_s: 1.0
   merge_gap_s: 2.0
   imgsz: 640
+  batch: 16                # pose frames per GPU batch in the tracked pass (BoT-SORT still runs frame by frame)
+  ghost_filter: true       # ignore person boxes that never move (people printed on wall posters)
   face_track_conf: 0.45
+  two_stage: true          # light presence scan first, tracked pose+face pass only where a person is seen
+  presence: motion         # stage-1 finder: motion (detector only on changed frames + heartbeat) | scan (every frame)
+  motion:                  # presence: motion (core/presence.py, teammate v5 values)
+    fps: 2.0               # sampled frames per second
+    diff_thresh: 12.0      # 0-255 gray difference vs. the background that counts as a changed pixel
+    area_ratio: 0.004      # fraction of changed pixels that triggers the detector
+    prev_diff_thresh: 2.2  # ... or this mean difference vs. the previous sampled frame
+    heartbeat_s: 4.0       # also run the detector this often (people standing still)
+    poster_motion: 2.8     # a box must differ from the background by this much (mean, 0-255) ...
+    poster_zncc: 0.77      # ... and correlate less than this with it, else it is a static poster
+    static_recent_s: 12.0  # static boxes still count this long after the last moving hit
+    min_shift_px: 12.0     # static-only hit groups must move this far (source pixels)
+    merge_gap_s: 5.0       # hits closer than this form one group
+    pad_s: 3.0
+    min_hits: 2            # groups with fewer hits are dropped (clips longer than 6 s)
+    batch: 8               # triggered frames per detector batch
+    bg_alpha: 0.03         # background update rate on frames without motion
+    bg_alpha_empty: 0.05   # ... and on triggered frames with no person and little motion
+  prescan_fps: 1.0         # the prescan_* keys below are used by presence: scan; motion uses conf/imgsz/min_h/width
+  prescan_conf: 0.20
+  prescan_conf: 0.20
+  prescan_imgsz: 480
+  prescan_width: 960       # FFmpeg-scaled frame width for the light scan
+  prescan_batch: 16
+  prescan_min_h: 0.05      # min person box height (fraction of frame) to count as present
+  prescan_gap_s: 6.0       # bridge gaps shorter than this
+  prescan_pad_s: 3.0
+  txn_pad_s: 10.0          # extra margin around each transaction window
 
 linking:
   window_before_s: 90
@@ -78,13 +108,10 @@ quality:
   grade_a: 75
   grade_b: 55
 
-flags:
-  yoloe_conf: 0.35
-  yoloe_top_n: 30
+flags:                     # face reliability flags (accessories/clothing come from the appearance stage)
   extreme_yaw: 45
   extreme_pitch: 30
   low_res_iod: 25
-  use_yoloe: true
 
 select:
   top_k: 6
@@ -96,6 +123,52 @@ search:
   min_visible_frac: 0.5
   bands: {strong: null, possible: null, weak: null}   # set by calibrate.py; defaults applied in code when null
 
+recon:                              # multi-view frontal face reconstruction (docs/face_reconstruction.md)
+  python: C:/ATMCCTV/envs/recon/Scripts/python.exe   # isolated env (torch cu128 + nvdiffrast + FLAME solver)
+  realdenseface_dir: C:/ATMCCTV/repos/RealDenseFace
+  codeformer_dir: C:/ATMCCTV/repos/CodeFormer
+  osdface_dir: C:/ATMCCTV/repos/OSDFace
+  weights_dir: C:/ATMCCTV/models/recon
+  frame_step: 1                     # dense pass stride over the track (1 = every frame)
+  max_faces_scored: 600
+  max_keyframes: 12
+  per_bin: 2                        # keyframes per pose bin (5 yaw x 2 pitch bins)
+  min_gap_s: 0.4
+  min_iod_px: 10
+  identity_top_n: 16                # best raw frames used for the identity centroid
+  uv_size: 1024
+  render_size: 1024
+  forensic_detail_sigma: 3.0        # Track A1: below this scale (px @512) detail may come from GFPGAN
+  visual_codeformer_w: 0.7          # Track B CodeFormer fidelity weight
+  blend_back: [1.0, 0.75, 0.5]      # Track B: on identity drift, blend back towards A0 and re-audit
+  timeout_s: 1200
+  verify:
+    pass_ratio: 0.90                # restored vs A0 cosine-to-centroid, on BOTH AdaFace and ArcFace
+    warn_ratio: 0.75
+    pass_lmk_px: 3.5                # mean 5-point landmark drift vs A0 at 512 px
+    warn_lmk_px: 6.0
+    recon_high: 0.80                # A0 agreement with the raw frames (ratio of their own leave-one-out median)
+    recon_medium: 0.60
+
+appearance:                         # whole-person description (Qwen3-VL) + SigLIP 2 vectors, "describe" job
+  enabled: true
+  keyframes: 5                      # best time-separated body crops kept per person
+  siglip: hf/siglip2-base-patch16-384
+  max_tokens: 420
+
+vlm:                                # llama.cpp llama-server running Qwen3-VL
+  model: vlm/Qwen3VL-4B-Instruct-Q4_K_M.gguf
+  mmproj: vlm/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf
+  parallel: 4                       # concurrent slots (RTX 4060 laptop, 30 people: 4 slots 1.24 s/person; 8 slots no faster)
+  ctx: 16384                        # total KV context shared by the slots (q8_0 cache)
+  image_max_tokens: 640
+  strict_schema: false              # true = grammar-constrained JSON schema (2x slower decode in llama.cpp)
+  idle_stop_s: 120                  # stop llama-server after this long without jobs (frees ~4.5 GB VRAM)
+
+vectors:                            # Milvus Lite gRPC server shared by the API and the worker
+  uri: http://127.0.0.1:19530       # override with ATMCCTV_MILVUS_URI
+  data_dir: milvus                  # under app.data_dir
+
 behaviour:
   ss_min_s: 2.0
   tamper_ref_n: 50
@@ -103,3 +176,7 @@ behaviour:
   tamper_persist_s: 30
   tamper_loiter_s: 90
   sample_fps: 2
+  dwell_warn_s: 150                 # one person in view this long -> EXTENDED_DWELL_TIME
+  dwell_critical_s: 240
+  shoulder_surf_dist_ratio: 1.15    # centre distance / median body height counted as "close"
+  crowding_min_s: 3.0               # >= this long with 2+ people (or 2 close people) raises a kinematic flag

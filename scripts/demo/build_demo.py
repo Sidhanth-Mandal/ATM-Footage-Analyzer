@@ -5,6 +5,7 @@ marked "FAST-FORWARD" on screen.
 
     .venv\\Scripts\\python.exe scripts\\demo\\build_demo.py [--rec DIR]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -88,16 +89,48 @@ def main() -> None:
         x = (f["end"] - f["start"]) / f["out"]
         en = f"enable='between(t,{a_:.3f},{b_:.3f})'"
         draws.append(f"drawbox=x=(iw-300)/2:y=18:w=300:h=46:color=0x0B1220@0.88:t=fill:{en}")
-        draws.append(f"drawtext=fontfile='{FONT}':text='FAST-FORWARD  {x:.0f}x':fontcolor=0x38BDF8:fontsize=24:"
-                     f"x=(w-tw)/2:y=29:{en}")
-    vf = ",".join(["scale=1920:1080:force_original_aspect_ratio=decrease", "pad=1920:1080:(ow-iw)/2:(oh-ih)/2",
-                   f"fps={FPS}", *draws, f"fade=t=in:st=0:d=0.6", f"fade=t=out:st={max(0, total - 0.8):.3f}:d=0.8",
-                   "format=yuv420p"])
+        draws.append(
+            f"drawtext=fontfile='{FONT}':text='FAST-FORWARD  {x:.0f}x':fontcolor=0x38BDF8:fontsize=24:"
+            f"x=(w-tw)/2:y=29:{en}"
+        )
+    vf = ",".join(
+        [
+            "scale=1920:1080:force_original_aspect_ratio=decrease",
+            "pad=1920:1080:(ow-iw)/2:(oh-ih)/2",
+            f"fps={FPS}",
+            *draws,
+            "fade=t=in:st=0:d=0.6",
+            f"fade=t=out:st={max(0, total - 0.8):.3f}:d=0.8",
+            "format=yuv420p",
+        ]
+    )
     OUT.mkdir(parents=True, exist_ok=True)
     mp4 = OUT / "demo.mp4"
-    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(rec / "concat.txt"),
-           "-vf", vf, "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-tune", "stillimage",
-           "-movflags", "+faststart", str(mp4)]
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(rec / "concat.txt"),
+        "-vf",
+        vf,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "slow",
+        "-crf",
+        "18",
+        "-tune",
+        "stillimage",
+        "-movflags",
+        "+faststart",
+        str(mp4),
+    ]
     subprocess.run(cmd, check=True)
 
     # voice-over script
@@ -109,11 +142,17 @@ def main() -> None:
         words = len(c["vo"].split())
         need = words / WPS
         rows.append((start, end, c, need))
-    md = ["# Demo voice-over", "",
-          f"Video: `docs/demo/demo.mp4` · {fmt(total)} · 1920×1080 · {FPS} fps, no audio.", "",
-          "Start each line at its timestamp. \"On screen\" is the caption label visible at that moment.",
-          "Sped-up GPU waits are marked FAST-FORWARD in the video.", "",
-          "| Time | On screen | Say |", "|---|---|---|"]
+    md = [
+        "# Demo voice-over",
+        "",
+        f"Video: `docs/demo/demo.mp4` · {fmt(total)} · 1920×1080 · {FPS} fps, no audio.",
+        "",
+        'Start each line at its timestamp. "On screen" is the caption label visible at that moment.',
+        "Sped-up GPU waits are marked FAST-FORWARD in the video.",
+        "",
+        "| Time | On screen | Say |",
+        "|---|---|---|",
+    ]
     for start, end, c, need in rows:
         if not c["vo"]:
             continue

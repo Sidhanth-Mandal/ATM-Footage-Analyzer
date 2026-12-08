@@ -3,6 +3,7 @@
 All measures use original pixels (aligned crop / face crop). Normalisations use
 fixed bounds so scores are comparable across clips.
 """
+
 from __future__ import annotations
 
 import logging
@@ -18,12 +19,31 @@ from .types import FaceObs, QualityResult, ScoredFace
 log = logging.getLogger(__name__)
 
 # CelebAMask-HQ 19-class order (verified against uniface.draw.FACE_PARSING_LABELS)
-SKIN, L_BROW, R_BROW, L_EYE, R_EYE, EYE_G, L_EAR, R_EAR, EAR_R, NOSE, MOUTH, U_LIP, L_LIP, NECK, NECK_L, CLOTH, HAIR, HAT = range(1, 19)
+(
+    SKIN,
+    L_BROW,
+    R_BROW,
+    L_EYE,
+    R_EYE,
+    EYE_G,
+    L_EAR,
+    R_EAR,
+    EAR_R,
+    NOSE,
+    MOUTH,
+    U_LIP,
+    L_LIP,
+    NECK,
+    NECK_L,
+    CLOTH,
+    HAIR,
+    HAT,
+) = range(1, 19)
 VISIBLE = (SKIN, L_BROW, R_BROW, L_EYE, R_EYE, NOSE, MOUTH, U_LIP, L_LIP)
 
-DEFAULT_FIQA_BOUNDS = (0.25, 0.80)   # replaced by calibrate.py output when present
+DEFAULT_FIQA_BOUNDS = (0.25, 0.80)  # replaced by calibrate.py output when present
 PARSE_UNRELIABLE_HAT = 0.6
-UNKNOWN_VISIBLE = 0.5                # neutral occlusion value when parsing is unreliable
+UNKNOWN_VISIBLE = 0.5  # neutral occlusion value when parsing is unreliable
 
 
 def clip01(x: float) -> float:
@@ -32,9 +52,13 @@ def clip01(x: float) -> float:
 
 # ------------------------------------------------------------------ pure maths
 
+
 def sub_scores(raw: dict, cfg) -> dict[str, float]:
-    lo, hi = cfg.quality.fiqa_bounds if cfg.quality.fiqa_bounds and cfg.quality.fiqa_bounds[0] is not None \
+    lo, hi = (
+        cfg.quality.fiqa_bounds
+        if cfg.quality.fiqa_bounds and cfg.quality.fiqa_bounds[0] is not None
         else DEFAULT_FIQA_BOUNDS
+    )
     s = {}
     s["fiqa"] = clip01((raw["fiqa_raw"] - lo) / max(1e-9, hi - lo))
     v = max(raw["lap_var"], 1e-6)
@@ -76,20 +100,28 @@ def finalize(raw: dict, flags: list[str], cfg, *, touches_edge: bool, head_out_o
         total = min(total, cap_val)
     total = round(total, 2)
     grade = grade_of(total, cfg)
-    searchable = (grade != "C" and raw["visible_frac"] >= float(cfg.search.min_visible_frac)
-                  and "FULL_COVER" not in flags)
-    return QualityResult(total=total, grade=grade, sub={k: round(v, 4) for k, v in sub.items()},
-                         raw={k: (round(float(v), 4) if isinstance(v, (int, float)) else v) for k, v in raw.items()},
-                         flags=list(flags), caps=caps, searchable=bool(searchable))
+    searchable = (
+        grade != "C" and raw["visible_frac"] >= float(cfg.search.min_visible_frac) and "FULL_COVER" not in flags
+    )
+    return QualityResult(
+        total=total,
+        grade=grade,
+        sub={k: round(v, 4) for k, v in sub.items()},
+        raw={k: (round(float(v), 4) if isinstance(v, (int, float)) else v) for k, v in raw.items()},
+        flags=list(flags),
+        caps=caps,
+        searchable=bool(searchable),
+    )
 
 
 # ------------------------------------------------------------------ measurements
+
 
 def laplacian_var(aligned: np.ndarray) -> float:
     g = cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY)
     h, w = g.shape
     m = int(0.1 * h)
-    inner = g[m:h - m, m:w - m]
+    inner = g[m : h - m, m : w - m]
     return float(cv2.Laplacian(inner, cv2.CV_64F).var())
 
 
@@ -187,17 +219,6 @@ def _parse_batch(registry, crops: list[np.ndarray], batch: int) -> list[np.ndarr
     return masks
 
 
-def _attrib_batch(registry, crops: list[np.ndarray], batch: int) -> list[dict]:
-    m = registry.attrib()
-    blobs = [m.preprocess(c) for c in crops]
-    outs = registry.run_batched(m.session, m.input_name, m.output_names, blobs, batch)
-    res = []
-    for o in outs:
-        le, ri, eg, mask, sg = np.asarray(o, float).ravel().tolist()[:5]
-        res.append({"left_eye_open": le, "right_eye_open": ri, "eyeglasses": eg, "mask": mask, "sunglasses": sg})
-    return res
-
-
 def _pose(registry, crops: list[np.ndarray]) -> list[tuple[float, float, float]]:
     m = registry.head_pose()
     out = []
@@ -207,40 +228,66 @@ def _pose(registry, crops: list[np.ndarray]) -> list[tuple[float, float, float]]
     return out
 
 
-def score_faces(obs: list[FaceObs], registry, cfg, progress: Callable[[float, str], None] | None = None
-                ) -> list[ScoredFace]:
-    """Measure, flag and grade every observation. YOLOE headwear checks run on the top-N afterwards."""
+def score_faces(
+    obs: list[FaceObs], registry, cfg, progress: Callable[[float, str], None] | None = None
+) -> list[ScoredFace]:
+    """Measure, flag and grade every observation (accessories are described per person in appearance/)."""
     if not obs:
         return []
     batch = int(cfg.dense.batch)
     out: list[ScoredFace] = []
     for i0 in range(0, len(obs), 256):
-        chunk = obs[i0:i0 + 256]
+        chunk = obs[i0 : i0 + 256]
         crops = [o.face_crop for o in chunk]
         fq = _fiqa_batch(registry, [o.aligned for o in chunk], batch)
         masks = _parse_batch(registry, crops, batch)
-        attrs = _attrib_batch(registry, crops, batch)
         poses = _pose(registry, crops)
-        for o, q, mk, at, (yaw, pitch, roll) in zip(chunk, fq, masks, attrs, poses):
+        for o, q, mk, (yaw, pitch, roll) in zip(chunk, fq, masks, poses):
             lmk_crop = o.lmk5 - np.array(o.face_crop_origin, np.float32)
             pm = parse_measures(mk, o.face_crop, lmk_crop)
             iod = float(np.linalg.norm(o.lmk5[1] - o.lmk5[0]))
             vis = UNKNOWN_VISIBLE if pm["parse_unreliable"] else pm["visible_frac"]
-            raw = {"yaw": yaw, "pitch": pitch, "roll": roll, "iod_px": iod, "lap_var": laplacian_var(o.aligned),
-                   "mean_luma": pm["mean_luma"], "clip_frac": pm["clip_frac"], "lr_ratio": pm["lr_ratio"],
-                   "visible_frac": vis, "fiqa_raw": q, "parse_unreliable": float(pm["parse_unreliable"])}
-            fl = flagmod.basic_flags(raw, pm, at, o, cfg)
+            raw = {
+                "yaw": yaw,
+                "pitch": pitch,
+                "roll": roll,
+                "iod_px": iod,
+                "lap_var": laplacian_var(o.aligned),
+                "mean_luma": pm["mean_luma"],
+                "clip_frac": pm["clip_frac"],
+                "lr_ratio": pm["lr_ratio"],
+                "visible_frac": vis,
+                "fiqa_raw": q,
+                "parse_unreliable": float(pm["parse_unreliable"]),
+            }
+            fl = flagmod.basic_flags(raw, pm, o, cfg)
             qr = finalize(raw, fl, cfg, touches_edge=o.touches_edge, head_out_of_frame=o.head_out_of_frame)
-            out.append(ScoredFace(o, qr, at, pm))
+            out.append(ScoredFace(o, qr, {}, pm))
         if progress:
             progress(min(0.99, (i0 + len(chunk)) / len(obs)), f"scored {i0 + len(chunk)}/{len(obs)} faces")
-    if bool(cfg.flags.use_yoloe):
-        try:
-            flagmod.yoloe_flags(out, registry, cfg)
-        except Exception as e:  # open-vocab checks are advisory; never fail the job for them
-            log.warning("YOLOE headwear check skipped: %s", e)
-    # re-finalise after YOLOE flags (searchable depends on flags)
-    for sf in out:
-        sf.q = finalize(sf.q.raw, sf.q.flags, cfg, touches_edge=sf.obs.touches_edge,
-                        head_out_of_frame=sf.obs.head_out_of_frame)
     return out
+
+
+def prefilter(obs: list[FaceObs], n: int) -> list[FaceObs]:
+    """The n most promising observations (detection confidence x inter-ocular distance), kept in time order."""
+    if len(obs) <= n:
+        return obs
+    key = [o.det_conf * min(60.0, float(np.linalg.norm(o.lmk5[1] - o.lmk5[0]))) for o in obs]
+    keep = sorted(np.argsort(key)[::-1][:n])
+    return [obs[i] for i in keep]
+
+
+def score_with_oom_retry(obs: list[FaceObs], ctx, progress) -> list[ScoredFace]:
+    """`score_faces` with the job's registry/config; on CUDA OOM halve `dense.batch` and retry once."""
+    try:
+        return score_faces(obs, ctx.registry, ctx.cfg, progress)
+    except Exception as e:
+        if "out of memory" not in str(e).lower() and type(e).__name__ != "OutOfMemoryError":
+            raise
+        log.warning("CUDA OOM while scoring; halving batch and retrying once")
+        try:
+            ctx.registry.torch.cuda.empty_cache()
+        except Exception:
+            pass
+        ctx.cfg.dense["batch"] = max(1, int(ctx.cfg.dense.batch) // 2)
+        return score_faces(obs, ctx.registry, ctx.cfg, progress)

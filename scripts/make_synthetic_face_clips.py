@@ -4,6 +4,7 @@ scikit-image) to exercise search, review and export when the real samples have n
   python scripts/make_synthetic_face_clips.py [--out samples/synthetic]
 Writes: face_a.mp4 (slow zoom-in, 6 s) and face_b.mp4 (different crop/brightness, 6 s) of the same person.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,11 +32,29 @@ def render(img: np.ndarray, out: Path, zoom: tuple[float, float], shift: tuple[i
         x0, y0 = (W - s) // 2 + shift[0], H - s + shift[1]
         xa, ya = max(0, x0), max(0, y0)
         xb, yb = min(W, x0 + s), min(H, y0 + s)
-        canvas[ya:yb, xa:xb] = im[ya - y0:yb - y0, xa - x0:xb - x0]
+        canvas[ya:yb, xa:xb] = im[ya - y0 : yb - y0, xa - x0 : xb - x0]
         vw.write(canvas)
     vw.release()
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(tmp), "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p",
-                    "-metadata", "creation_time=2026-03-03T03:12:17Z", str(out)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            str(tmp),
+            "-c:v",
+            "libx264",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-metadata",
+            "creation_time=2026-03-03T03:12:17Z",
+            str(out),
+        ],
+        check=True,
+    )
     tmp.unlink()
 
 

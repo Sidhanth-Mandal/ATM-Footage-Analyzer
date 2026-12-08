@@ -17,6 +17,7 @@ Keys in the cluster view: [n]ext cluster, [m]erge with previous, [s]plit (each t
 [q]uit and save. Customer view: [1-9] pick candidate rank, [b] mark current frame as a best face, [a]/[d] seek -/+ 0.5 s,
 [[]/[]] set interval start/end, [enter] next clip.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -24,7 +25,7 @@ import csv
 import json
 import random
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import cv2
@@ -36,7 +37,11 @@ LABELS = ROOT / "samples" / "kaggle_atm_video" / "labels.json"
 
 
 def load() -> dict:
-    return json.loads(LABELS.read_text()) if LABELS.exists() else {"track_identity": {}, "sessions": {}, "clips": {}, "flags": {}}
+    return (
+        json.loads(LABELS.read_text())
+        if LABELS.exists()
+        else {"track_identity": {}, "sessions": {}, "clips": {}, "flags": {}}
+    )
 
 
 def save(d: dict) -> None:
@@ -51,7 +56,7 @@ def sheet(paths: list[Path], title: str) -> np.ndarray:
         tiles.append(cv2.resize(im, (112, 112)) if im is not None else np.zeros((112, 112, 3), np.uint8))
     while len(tiles) % 8:
         tiles.append(np.zeros((112, 112, 3), np.uint8))
-    rows = [np.hstack(tiles[i:i + 8]) for i in range(0, len(tiles), 8)] or [np.zeros((112, 896, 3), np.uint8)]
+    rows = [np.hstack(tiles[i : i + 8]) for i in range(0, len(tiles), 8)] or [np.zeros((112, 896, 3), np.uint8)]
     img = np.vstack(rows)
     cv2.putText(img, title, (4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1)
     return img
@@ -59,6 +64,7 @@ def sheet(paths: list[Path], title: str) -> np.ndarray:
 
 def cmd_clusters(a):
     from sqlmodel import select
+
     from atmcctv import paths
     from atmcctv.db.models import Clip, FaceRow, Template, Track
     from atmcctv.db.session import read_session
@@ -86,13 +92,17 @@ def cmd_clusters(a):
     d = load()
     for c in s.exec(select(Clip)).all():
         d["sessions"].setdefault(c.orig_name, c.orig_name.split("_")[0])
-    pid = 1 + max([int(v[1:]) for v in d["track_identity"].values() if str(v).startswith("P") and v[1:].isdigit()] or [0])
+    pid = 1 + max(
+        [int(v[1:]) for v in d["track_identity"].values() if str(v).startswith("P") and v[1:].isdigit()] or [0]
+    )
     prev = None
     for k, cl in enumerate(clusters):
         tids = [ids[i] for i in cl]
         crops = [paths.absp(s.get(FaceRow, f).crop_path) for t in tids for f in tm[t][1][:3] if s.get(FaceRow, f)]
         names = {s.get(Clip, s.get(Track, t).clip_id).orig_name for t in tids}
-        cv2.imshow("clusters", sheet(crops, f"cluster {k + 1}/{len(clusters)}: {len(tids)} tracks in {sorted(names)[:4]}"))
+        cv2.imshow(
+            "clusters", sheet(crops, f"cluster {k + 1}/{len(clusters)}: {len(tids)} tracks in {sorted(names)[:4]}")
+        )
         key = chr(cv2.waitKey(0) & 0xFF)
         if key == "q":
             break
@@ -118,11 +128,12 @@ def cmd_clusters(a):
 
 def cmd_customers(a):
     from sqlmodel import select
+
     from atmcctv import paths
     from atmcctv.core.persons import load_tracks
-    from atmcctv.core.video import FrameSource
     from atmcctv.db.models import Clip
     from atmcctv.db.session import read_session
+    from atmcctv.media.probe import FrameSource
 
     s = read_session()
     d = load()
@@ -145,9 +156,18 @@ def cmd_customers(a):
                         x0, y0, x1, y1 = map(int, smp.bbox)
                         col = (0, 255, 0) if tr.track_id == lab["customer_track_no"] else (0, 200, 255)
                         cv2.rectangle(img, (x0, y0), (x1, y1), col, 3)
-                        cv2.putText(img, f"[{rank}] track {tr.track_id}", (x0 + 4, y0 + 30), cv2.FONT_HERSHEY_SIMPLEX, 1, col, 2)
-                cv2.putText(img, f"{c.orig_name} t={t:.1f}s at_machine={lab['at_machine']} best={len(lab['best_pts'])}",
-                            (10, img.shape[0] - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+                        cv2.putText(
+                            img, f"[{rank}] track {tr.track_id}", (x0 + 4, y0 + 30), cv2.FONT_HERSHEY_SIMPLEX, 1, col, 2
+                        )
+                cv2.putText(
+                    img,
+                    f"{c.orig_name} t={t:.1f}s at_machine={lab['at_machine']} best={len(lab['best_pts'])}",
+                    (10, img.shape[0] - 20),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.9,
+                    (255, 255, 255),
+                    2,
+                )
                 cv2.imshow("customer", cv2.resize(img, None, fx=0.6, fy=0.6))
                 k = cv2.waitKey(0) & 0xFF
                 ch = chr(k)
@@ -176,6 +196,7 @@ def cmd_customers(a):
 
 def cmd_transactions(a):
     from sqlmodel import select
+
     from atmcctv.core.timemap import from_epoch
     from atmcctv.db.models import Clip
     from atmcctv.db.session import read_session
@@ -191,11 +212,21 @@ def cmd_transactions(a):
             continue
         tm = c.timemap_json
         mid = (lab["at_machine"][0] + lab["at_machine"][1]) / 2
-        wall = from_epoch(tm["a"] + tm["b"] * mid, tm["tz"]).replace(tzinfo=None) + timedelta(seconds=rng.uniform(-20, 20))
+        wall = from_epoch(tm["a"] + tm["b"] * mid, tm["tz"]).replace(tzinfo=None) + timedelta(
+            seconds=rng.uniform(-20, 20)
+        )
         offset = round(rng.uniform(-180, 180), 1) if rng.random() < 0.5 else 0.0
-        journal = wall - timedelta(seconds=offset)      # t_dvr = t_journal + offset
-        rows.append({"clip": name, "atm_id": "KAGGLE-ATM-01", "card_last4": "XXXX", "txn_time": journal.isoformat(timespec="seconds"),
-                     "amount": rng.choice([500, 1000, 2000, 5000, 10000]), "clock_offset_s": offset})
+        journal = wall - timedelta(seconds=offset)  # t_dvr = t_journal + offset
+        rows.append(
+            {
+                "clip": name,
+                "atm_id": "KAGGLE-ATM-01",
+                "card_last4": "XXXX",
+                "txn_time": journal.isoformat(timespec="seconds"),
+                "amount": rng.choice([500, 1000, 2000, 5000, 10000]),
+                "clock_offset_s": offset,
+            }
+        )
     with open(out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["clip", "atm_id", "card_last4", "txn_time", "amount", "clock_offset_s"])
         w.writeheader()

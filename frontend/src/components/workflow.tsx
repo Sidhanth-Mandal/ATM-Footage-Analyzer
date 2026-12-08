@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { get } from "../api/client";
 import type { CaseOut, ClipOut, ExportOut, SearchOut, TxnOut } from "../api/types";
+import { useI18n, type TranslationKey } from "../i18n";
 import { Button, buttonClass, cn } from "./ui";
 
 export type StepId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -93,13 +94,15 @@ export function useCaseProgress(caseId?: string) {
 }
 
 export function CaseStepper({ progress, current }: { progress?: CaseProgress; current?: StepId }) {
+  const { t } = useI18n();
   const steps: StepInfo[] = progress?.steps ?? (Object.keys(STEP_LABELS).map(Number) as StepId[]).map((id) => ({ id, label: STEP_LABELS[id], state: "available" }));
   return (
-    <ol aria-label="Case progress" className="flex items-start">
+    <ol aria-label={t("caseProgressAria")} className="flex items-start">
       {steps.map((s, i) => {
         const isCurrent = s.id === current;
         const done = s.state === "complete";
         const locked = s.state === "locked";
+        const stepLbl = t(`step${s.id}` as TranslationKey);
         const circle = (
           <span
             className={cn(
@@ -113,7 +116,7 @@ export function CaseStepper({ progress, current }: { progress?: CaseProgress; cu
             {done ? "✓" : s.id}
           </span>
         );
-        const label = <span className={cn("mt-1.5 text-center text-xs leading-tight", isCurrent ? "font-semibold text-fg" : done ? "text-fg" : "text-muted", locked && "opacity-50")}>{s.label}</span>;
+        const label = <span className={cn("mt-1.5 text-center text-xs leading-tight", isCurrent ? "font-semibold text-fg" : done ? "text-fg" : "text-muted", locked && "opacity-50")}>{stepLbl}</span>;
         const inner = (
           <>
             {circle}
@@ -125,11 +128,11 @@ export function CaseStepper({ progress, current }: { progress?: CaseProgress; cu
           <li key={s.id} className="relative flex min-w-24 flex-1 flex-col items-center" aria-current={isCurrent ? "step" : undefined}>
             {i < steps.length - 1 && <span aria-hidden className={cn("absolute left-[calc(50%+20px)] right-[calc(-50%+20px)] top-[18px] h-px", nextDone ? "bg-accent" : "bg-line")} />}
             {s.to && !locked ? (
-              <Link to={s.to} className="relative flex flex-col items-center rounded-control px-1 py-1 hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" title={`Step ${s.id}: ${s.label}`}>
+              <Link to={s.to} className="relative flex flex-col items-center rounded-control px-1 py-1 hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" title={t("stepTooltip", { id: s.id, label: stepLbl })}>
                 {inner}
               </Link>
             ) : (
-              <span className="relative flex flex-col items-center px-1 py-1" aria-disabled={locked || undefined} title={locked ? `Step ${s.id}: finish the earlier steps first` : `Step ${s.id}: ${s.label}`}>
+              <span className="relative flex flex-col items-center px-1 py-1" aria-disabled={locked || undefined} title={locked ? t("stepLockedTooltip", { id: s.id }) : t("stepTooltip", { id: s.id, label: stepLbl })}>
                 {inner}
               </span>
             )}
@@ -152,9 +155,10 @@ export interface Hint {
 }
 
 export function NextStepHint({ text, action }: Hint) {
+  const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-card border border-accent/60 bg-accent/10 px-5 py-4">
-      <span className="font-mono text-[11px] uppercase tracking-widest text-accent">Next</span>
+      <span className="font-mono text-[11px] uppercase tracking-widest text-accent">{t("nextBadge")}</span>
       <p className="min-w-0 flex-1 text-sm text-fg">{text}</p>
       {action &&
         (action.to ? (
@@ -171,10 +175,8 @@ export function NextStepHint({ text, action }: Hint) {
 }
 
 /** Shared frame for every page that belongs to a case: back link, stepper, hint, content. */
-export function CaseFrame({ caseId, current, hint, progress, children }: { caseId?: string; current?: StepId; hint?: Hint; progress?: CaseProgress; children: ReactNode }) {
+export function CaseFrame({ caseId, children }: { caseId?: string; current?: StepId; hint?: Hint; progress?: CaseProgress; children: ReactNode }) {
   const caseQ = useQuery({ queryKey: ["case", caseId], queryFn: () => get<CaseOut>(`/cases/${caseId}`), enabled: !!caseId });
-  const own = useCaseProgress(progress ? undefined : caseId);
-  const p = progress ?? own.progress;
   const { hash } = useLocation();
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
@@ -191,10 +193,6 @@ export function CaseFrame({ caseId, current, hint, progress, children }: { caseI
         ) : (
           <div className="h-5" />
         )}
-        <div className="overflow-x-auto rounded-card border border-line bg-surface px-4 py-4">
-          <CaseStepper progress={p} current={current} />
-        </div>
-        {hint && <NextStepHint {...hint} />}
       </div>
       {children}
     </div>

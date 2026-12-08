@@ -1,4 +1,5 @@
 """Experimental, rule-based behaviour checks: shoulder surfing, card-slot/keypad tampering, loitering."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -30,8 +31,16 @@ def _attention_towards(s, target_cx: float) -> bool:
     return bool(np.sign(off) == np.sign(target_cx - mid) and abs(off) > 0.15)
 
 
-def shoulder_surfing(customer: PersonTrack, others: list[PersonTrack], rois: dict, camera_type: str,
-                     W: int, H: int, cfg, sample_fps: float) -> list[dict]:
+def shoulder_surfing(
+    customer: PersonTrack,
+    others: list[PersonTrack],
+    rois: dict,
+    camera_type: str,
+    W: int,
+    H: int,
+    cfg,
+    sample_fps: float,
+) -> list[dict]:
     gap = 2.5 / sample_fps
     cust_near = [s.pts for s in customer.samples if near(s, camera_type, W, H, rois, cfg)]
     cust_iv = _intervals(cust_near, gap)
@@ -44,8 +53,13 @@ def shoulder_surfing(customer: PersonTrack, others: list[PersonTrack], rois: dic
         for s in o.samples:
             if not any(a <= s.pts <= b for a, b in cust_iv):
                 continue
-            close = near(s, camera_type, W, H, rois, cfg) if camera_type == "fascia" else point_in_polygon(
-                float((s.bbox[0] + s.bbox[2]) / 2 / W), float((s.bbox[1] + s.bbox[3]) / 2 / H), rois.get("atm_zone"))
+            close = (
+                near(s, camera_type, W, H, rois, cfg)
+                if camera_type == "fascia"
+                else point_in_polygon(
+                    float((s.bbox[0] + s.bbox[2]) / 2 / W), float((s.bbox[1] + s.bbox[3]) / 2 / H), rois.get("atm_zone")
+                )
+            )
             if not close:
                 continue
             hits.append(s.pts)
@@ -58,10 +72,21 @@ def shoulder_surfing(customer: PersonTrack, others: list[PersonTrack], rois: dic
                 continue
             inside = [s for s in o.samples if a <= s.pts <= b]
             best = max(inside, key=lambda s: float((s.bbox[2] - s.bbox[0]) * (s.bbox[3] - s.bbox[1])))
-            events.append({"type": "shoulder_surfing", "t_start": a, "t_end": b, "track_ids": [customer.track_id, o.track_id],
-                           "details": {"duration_s": round(dur, 2), "other_track": o.track_id,
-                                       "attention_frac": round(attn / max(1, len(hits)), 2),
-                                       "best_view_pts": best.pts, "experimental": True}})
+            events.append(
+                {
+                    "type": "shoulder_surfing",
+                    "t_start": a,
+                    "t_end": b,
+                    "track_ids": [customer.track_id, o.track_id],
+                    "details": {
+                        "duration_s": round(dur, 2),
+                        "other_track": o.track_id,
+                        "attention_frac": round(attn / max(1, len(hits)), 2),
+                        "best_view_pts": best.pts,
+                        "experimental": True,
+                    },
+                }
+            )
     return events
 
 
@@ -74,8 +99,8 @@ def _roi_rect(poly, W, H):
 
 def tampering(src, tracks: list[PersonTrack], rois: dict, camera_type: str, cfg, progress=None) -> list[dict]:
     """SSIM of card-slot/keypad ROIs in empty-scene frames against a median reference."""
-    from skimage.metrics import structural_similarity as ssim
     import cv2
+    from skimage.metrics import structural_similarity as ssim
 
     names = [n for n in ("card_slot", "keypad") if rois.get(n)]
     if not names:
@@ -85,8 +110,9 @@ def tampering(src, tracks: list[PersonTrack], rois: dict, camera_type: str, cfg,
     occupied = []
     for t in tracks:
         for s in t.samples:
-            if near(s, camera_type, W, H, rois, cfg) or (camera_type == "fascia" and
-                                                         (s.bbox[3] - s.bbox[1]) > 0.25 * H):
+            if near(s, camera_type, W, H, rois, cfg) or (
+                camera_type == "fascia" and (s.bbox[3] - s.bbox[1]) > 0.25 * H
+            ):
                 occupied.append(s.pts)
     occupied = np.array(sorted(occupied))
     tol = 1.0 / float(cfg.coarse.sample_fps) + 0.3
@@ -131,14 +157,28 @@ def tampering(src, tracks: list[PersonTrack], rois: dict, camera_type: str, cfg,
             before = [t for t in tracks if t.t_end <= a + 1.0]
             last = max(before, key=lambda t: t.t_end).track_id if before else None
             vals = [v for p, v in series[n] if a <= p <= b]
-            events.append({"type": "tampering", "t_start": a, "t_end": b, "track_ids": [last] if last is not None else [],
-                           "details": {"roi": n, "min_ssim": round(min(vals), 3), "threshold": thr,
-                                       "experimental": True}})
+            events.append(
+                {
+                    "type": "tampering",
+                    "t_start": a,
+                    "t_end": b,
+                    "track_ids": [last] if last is not None else [],
+                    "details": {"roi": n, "min_ssim": round(min(vals), 3), "threshold": thr, "experimental": True},
+                }
+            )
     return events
 
 
-def loitering(tracks: list[PersonTrack], txn_pts: list[float], rois: dict, camera_type: str, W: int, H: int,
-              cfg, sample_fps: float) -> list[dict]:
+def loitering(
+    tracks: list[PersonTrack],
+    txn_pts: list[float],
+    rois: dict,
+    camera_type: str,
+    W: int,
+    H: int,
+    cfg,
+    sample_fps: float,
+) -> list[dict]:
     events = []
     gap = 2.5 / sample_fps
     for t in tracks:
@@ -148,7 +188,17 @@ def loitering(tracks: list[PersonTrack], txn_pts: list[float], rois: dict, camer
                 continue
             if any(a - 30 <= p <= b + 30 for p in txn_pts):
                 continue
-            events.append({"type": "loitering", "t_start": a, "t_end": b, "track_ids": [t.track_id],
-                           "details": {"duration_s": round(b - a, 1), "experimental": True,
-                                       "note": "near the machine with no journal transaction"}})
+            events.append(
+                {
+                    "type": "loitering",
+                    "t_start": a,
+                    "t_end": b,
+                    "track_ids": [t.track_id],
+                    "details": {
+                        "duration_s": round(b - a, 1),
+                        "experimental": True,
+                        "note": "near the machine with no journal transaction",
+                    },
+                }
+            )
     return events

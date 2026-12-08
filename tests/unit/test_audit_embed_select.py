@@ -13,13 +13,15 @@ def test_audit_append_and_verify_detects_tamper():
     init_db()
     with write_session() as s:
         for i in range(5):
-            audit.append(s, f"act{i}", user_id=1, role="admin", object_type="x", object_id=i, details={"i": i, "f": 0.5})
+            audit.append(
+                s, f"act{i}", user_id=1, role="admin", object_type="x", object_id=i, details={"i": i, "f": 0.5}
+            )
     with read_session() as s:
         r = audit.verify(s)
     assert r["ok"] and r["checked"] >= 5
     with write_session() as s:
         last = s.exec(text("SELECT id FROM audit_event ORDER BY id DESC LIMIT 1 OFFSET 2")).first()[0]
-        s.exec(text(f"UPDATE audit_event SET details_json='{{\"i\": 99, \"f\": 0.5}}' WHERE id={last}"))
+        s.exec(text(f'UPDATE audit_event SET details_json=\'{{"i": 99, "f": 0.5}}\' WHERE id={last}'))
     with read_session() as s:
         r = audit.verify(s)
     assert not r["ok"] and r["first_bad_id"] == last
@@ -50,8 +52,17 @@ def _sf(pts, total, yaw=0.0, grade=None):
 
 
 def test_select_temporal_nms_and_pose_diversity():
-    faces = [_sf(1.0, 90, 5), _sf(1.1, 89, 5), _sf(1.2, 88, 5), _sf(2.0, 80, 5), _sf(3.0, 78, 5),
-             _sf(4.0, 77, 5), _sf(5.0, 76, 5), _sf(6.0, 75, 5), _sf(7.0, 60, 35)]
+    faces = [
+        _sf(1.0, 90, 5),
+        _sf(1.1, 89, 5),
+        _sf(1.2, 88, 5),
+        _sf(2.0, 80, 5),
+        _sf(3.0, 78, 5),
+        _sf(4.0, 77, 5),
+        _sf(5.0, 76, 5),
+        _sf(6.0, 75, 5),
+        _sf(7.0, 60, 35),
+    ]
     sel = select_best(faces, top_k=6, min_gap_s=0.5)
     assert len(sel) == 6
     pts = sorted(f.obs.pts for f in sel)
