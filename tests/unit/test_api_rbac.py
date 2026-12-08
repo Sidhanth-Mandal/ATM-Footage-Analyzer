@@ -43,6 +43,8 @@ WRITE_ROUTES = [
     ("put", "/api/clips/c1/timemap", {"clock_offset_s": 1}),
     ("post", "/api/clips/c1/transactions", [{"txn_time": "2026-01-01T10:00:00"}]),
     ("post", "/api/clips/c1/behaviour", None),
+    ("post", "/api/clips/c1/describe", None),
+    ("post", "/api/episodes/1/review", {"decision": "confirmed"}),
     ("post", "/api/transactions/1/confirm", {"track_id": 1}),
     ("post", "/api/faces/1/enhance", {"method": "clahe"}),
     ("post", "/api/search", {"case_id": "x", "face_ids": [1]}),

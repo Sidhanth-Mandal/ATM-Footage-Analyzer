@@ -1,6 +1,7 @@
 // Small shadcn-style primitives built on Tailwind and the design tokens in index.css.
 import clsx from "clsx";
 import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useI18n } from "../i18n";
 
 export const cn = clsx;
 
@@ -84,7 +85,8 @@ export function Label({ children, hint }: { children: ReactNode; hint?: ReactNod
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <span role="status" aria-label="loading" className={cn("inline-block h-4 w-4 animate-spin rounded-full border-2 border-raised border-t-accent", className)} />;
+  const { t } = useI18n();
+  return <span role="status" aria-label={t("loading")} className={cn("inline-block h-4 w-4 animate-spin rounded-full border-2 border-raised border-t-accent", className)} />;
 }
 
 export function ErrorBox({ error }: { error: unknown }) {
@@ -98,8 +100,9 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 function CloseBtn({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   return (
-    <button className={cn("rounded-control px-2 py-1 text-muted hover:bg-raised hover:text-fg", focusRing)} onClick={onClose} aria-label="close">
+    <button className={cn("rounded-control px-2 py-1 text-muted hover:bg-raised hover:text-fg", focusRing)} onClick={onClose} aria-label={t("close")}>
       ✕
     </button>
   );
@@ -166,9 +169,11 @@ export function Mono({ children }: { children: ReactNode }) {
 }
 
 /** Collapsed-by-default disclosure for forensic detail. */
-export function Details({ children, label = "details", className }: { children: ReactNode; label?: string; className?: string }) {
+export function Details({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const id = useId();
+  const lbl = label ?? t("details");
   return (
     <div className={className}>
       <button
@@ -184,7 +189,7 @@ export function Details({ children, label = "details", className }: { children: 
         <span aria-hidden className={cn("inline-block transition-transform", open && "rotate-90")}>
           ›
         </span>
-        {open ? "Hide" : "Show"} {label}
+        {open ? t("hide") : t("show")} {lbl}
       </button>
       {open && (
         <div id={id} role="region" className="mt-2 rounded-control border border-line bg-bg p-3 text-xs" onClick={(e) => e.stopPropagation()}>

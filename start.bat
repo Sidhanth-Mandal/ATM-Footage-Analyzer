@@ -47,6 +47,15 @@ if not exist "%ROOT%frontend\node_modules" (
   popd
 )
 
+rem Milvus Lite vector database (face, template and appearance embeddings), shared by the API and the worker.
+netstat -ano | findstr ":19530 " | findstr "LISTENING" >nul 2>nul
+if errorlevel 1 (
+  start "ATMCCTV Milvus" /D "%ROOT%." cmd /k .venv\Scripts\milvus-lite.exe server --data-dir data\milvus --port 19530
+  timeout /t 3 /nobreak >nul
+) else (
+  echo Milvus Lite already listening on port 19530, reusing existing instance.
+)
+
 start "ATMCCTV API" /D "%ROOT%." cmd /k .venv\Scripts\python.exe -m uvicorn atmcctv.api.main:app --host 127.0.0.1 --port 8000
 
 rem Give the API a moment to create/migrate the database before the worker opens it.

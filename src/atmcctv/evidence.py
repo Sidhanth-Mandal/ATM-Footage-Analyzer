@@ -22,7 +22,7 @@ from . import __version__, paths
 from .core.flags import FLAG_HELP
 from .core.index import effective_bands
 from .core.timemap import from_epoch
-from .core.video import FrameSource
+from .media.probe import FrameSource
 from .db.models import (
     Atm, BehaviourEvent, CandidateRow, Case, Clip, Enhancement, Export, FaceRow, Search, SearchHit, Track,
     Transaction, User,

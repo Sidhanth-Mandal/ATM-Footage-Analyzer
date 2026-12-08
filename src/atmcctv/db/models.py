@@ -35,6 +35,25 @@ class User(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now)
 
 
+class UserPreference(SQLModel, table=True):
+    __tablename__ = "user_preference"
+    user_id: int = Field(foreign_key="user.id", primary_key=True)
+    language: str = "en"
+
+
+class PasswordResetRequest(SQLModel, table=True):
+    __tablename__ = "password_reset_request"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    new_password_hash: str
+    reason: str = ""
+    status: str = Field(default="pending", index=True)  # pending|approved|rejected
+    admin_note: Optional[str] = None
+    reviewed_by: Optional[int] = Field(default=None, foreign_key="user.id")
+    created_at: datetime = Field(default_factory=now)
+    reviewed_at: Optional[datetime] = None
+
+
 class Case(SQLModel, table=True):
     __tablename__ = "case"
     id: str = Field(default_factory=uid, primary_key=True)
@@ -193,6 +212,24 @@ class Enhancement(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now)
 
 
+class Reconstruction(SQLModel, table=True):
+    """Multi-view frontal face reconstruction of one track. Outputs are visual aids: never embedded or searched."""
+    __tablename__ = "reconstruction"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    track_id: int = Field(foreign_key="track.id", index=True)
+    clip_id: str = Field(foreign_key="clip.id", index=True)
+    case_id: str = Field(foreign_key="case.id", index=True)
+    status: str = "queued"               # queued|running|done|failed
+    job_id: Optional[int] = Field(default=None, foreign_key="job.id")
+    params_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
+    workdir: Optional[str] = None        # relative to data/
+    result_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))   # manifest summary
+    error: Optional[str] = None
+    created_by: Optional[int] = Field(default=None, foreign_key="user.id")
+    created_at: datetime = Field(default_factory=now)
+    finished_at: Optional[datetime] = None
+
+
 class Search(SQLModel, table=True):
     __tablename__ = "search"
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -219,6 +256,24 @@ class SearchHit(SQLModel, table=True):
     note: Optional[str] = None
 
 
+class VideoFaceSearch(SQLModel, table=True):
+    """Standalone video upload -> face extraction -> Milvus face match (no Qwen VLM)."""
+    __tablename__ = "video_face_search"
+    id: str = Field(default_factory=uid, primary_key=True)
+    orig_name: str
+    orig_path: str
+    orig_sha256: str
+    size: int
+    case_id: Optional[str] = Field(default=None, foreign_key="case.id", index=True)
+    status: str = Field(default="queued", index=True)   # queued|running|done|failed|cancelled
+    job_id: Optional[int] = Field(default=None, foreign_key="job.id")
+    error: Optional[str] = None
+    result_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
+    created_by: Optional[int] = Field(default=None, foreign_key="user.id")
+    created_at: datetime = Field(default_factory=now)
+    finished_at: Optional[datetime] = None
+
+
 class BehaviourEvent(SQLModel, table=True):
     __tablename__ = "behaviour_event"
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -228,6 +283,58 @@ class BehaviourEvent(SQLModel, table=True):
     t_end: float
     track_ids_json: list = Field(default_factory=list, sa_column=Column(JSONN))
     details_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
+
+
+class PersonProfile(SQLModel, table=True):
+    """Whole-person appearance of one track: best body crops, Qwen3-VL clothing/accessories, search text.
+
+    The SigLIP 2 vectors and the BM25 text index live in the Milvus `appearance` collection (id = track.id).
+    """
+    __tablename__ = "person_profile"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    track_id: int = Field(foreign_key="track.id", unique=True)
+    clip_id: str = Field(foreign_key="clip.id", index=True)
+    case_id: str = Field(foreign_key="case.id", index=True)
+    status: str = Field(default="pending", index=True)   # pending|described|failed
+    visibility: Optional[str] = None                     # FULL_BODY|UPPER_BODY_ONLY|HEAD_SHOULDERS_ONLY
+    spectral: Optional[str] = None                       # RGB_VISIBLE|NIR_GRAYSCALE
+    keyframes_json: list = Field(default_factory=list, sa_column=Column(JSONN))
+    attrs_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
+    vlm_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
+    flags_json: list = Field(default_factory=list, sa_column=Column(JSONN))
+    kinematics_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
+    summary: Optional[str] = None
+    search_text: Optional[str] = None
+    embedded: bool = False
+    models_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
+    updated_at: datetime = Field(default_factory=now)
+
+
+class Episode(SQLModel, table=True):
+    """One person-present window of a clip with behaviour telemetry and the fused suspicion score."""
+    __tablename__ = "episode"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    clip_id: str = Field(foreign_key="clip.id", index=True)
+    case_id: str = Field(foreign_key="case.id", index=True)
+    idx: int
+    t_start: float
+    t_end: float
+    status: str = "pending"                              # pending|audited|failed
+    track_nos_json: list = Field(default_factory=list, sa_column=Column(JSONN))
+    snapshots_json: list = Field(default_factory=list, sa_column=Column(JSONN))
+    telemetry_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
+    tamper_json: list = Field(default_factory=list, sa_column=Column(JSONN))
+    audit_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
+    risk_score: int = Field(default=0, index=True)
+    risk_level: str = "normal"
+    is_suspicious: bool = Field(default=False, index=True)
+    categories_json: list = Field(default_factory=list, sa_column=Column(JSONN))
+    transaction_behavior: Optional[str] = None
+    reasoning: Optional[str] = None
+    review: Optional[str] = None                          # confirmed|dismissed
+    reviewed_by: Optional[int] = Field(default=None, foreign_key="user.id")
+    reviewed_at: Optional[datetime] = None
+    note: Optional[str] = None
 
 
 class Export(SQLModel, table=True):

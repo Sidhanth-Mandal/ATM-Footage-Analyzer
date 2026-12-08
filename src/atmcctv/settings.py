@@ -88,9 +88,19 @@ def data_dir(cfg: Cfg | None = None) -> Path:
 
 
 def models_dir(cfg: Cfg | None = None) -> Path:
+    """Model weights root. `ATMCCTV_MODELS_DIR` overrides `app.models_dir` (weights live outside the repo)."""
+    env = os.environ.get("ATMCCTV_MODELS_DIR")
+    if env:
+        return Path(env)
     cfg = cfg or get_config()
     p = Path(cfg.app.models_dir)
     return p if p.is_absolute() else ROOT / p
+
+
+def tools_dir() -> Path:
+    """External binaries (llama.cpp). `ATMCCTV_TOOLS_DIR` overrides the default next to the models root."""
+    env = os.environ.get("ATMCCTV_TOOLS_DIR")
+    return Path(env) if env else models_dir().parent / "tools"
 
 
 def secret_key() -> str:

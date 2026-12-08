@@ -1,14 +1,10 @@
 import { useEffect, useState, type ImgHTMLAttributes } from "react";
 import { mediaUrl, onMediaToken } from "../api/client";
+import { useI18n, type TranslationKey } from "../i18n";
 import { Badge, cn } from "./ui";
 
 export const FLAG_HELP: Record<string, string> = {
-  MASK: "Face mask or lower face covered",
   FULL_COVER: "Face covered except the eyes (e.g. niqab); not used for search",
-  SUNGLASSES: "Sunglasses",
-  CAP_HAT: "Cap or hat",
-  HELMET: "Helmet",
-  HOOD_SCARF: "Hood, scarf or hijab (hair covering; informational)",
   PARTIAL_FACE: "Face cut by the frame edge or head out of frame",
   EXTREME_POSE: "Head turned or tilted strongly",
   LOW_RES: "Low resolution (inter-ocular distance < 25 px)",
@@ -18,15 +14,16 @@ export const FLAG_HELP: Record<string, string> = {
   ENHANCED: "Enhanced image, not original pixels",
 };
 
-const SEVERE = new Set(["FULL_COVER", "MASK", "HELMET", "PARTIAL_FACE", "ENHANCED"]);
-const INFO = new Set(["HOOD_SCARF"]);
+const SEVERE = new Set(["FULL_COVER", "PARTIAL_FACE", "ENHANCED"]);
+const INFO = new Set<string>();
 
 export function FlagChips({ flags, className }: { flags: string[]; className?: string }) {
-  if (!flags?.length) return <span className="text-[11px] text-muted">no flags</span>;
+  const { t, flagLabel } = useI18n();
+  if (!flags?.length) return <span className="text-[11px] text-muted">{t("noFlags")}</span>;
   return (
     <div className={cn("flex flex-wrap gap-1", className)}>
       {flags.map((f) => (
-        <Badge key={f} tone={SEVERE.has(f) ? "red" : INFO.has(f) ? "accent" : "amber"} title={FLAG_HELP[f]}>
+        <Badge key={f} tone={SEVERE.has(f) ? "red" : INFO.has(f) ? "accent" : "amber"} title={flagLabel(f)}>
           {f}
         </Badge>
       ))}
@@ -35,24 +32,26 @@ export function FlagChips({ flags, className }: { flags: string[]; className?: s
 }
 
 export function GradeBadge({ grade, total }: { grade: string; total?: number }) {
+  const { t } = useI18n();
   const tone = grade === "A" ? "bg-ok/15 text-ok ring-ok/40" : grade === "B" ? "bg-warn/15 text-warn ring-warn/40" : "bg-err/15 text-err ring-err/40";
   return (
-    <span title={`Quality grade ${grade}`} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ring-1 ring-inset", tone)}>
+    <span title={t("qualityGrade", { grade })} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ring-1 ring-inset", tone)}>
       {grade}
       {total !== undefined && <span className="font-mono font-normal">{total.toFixed(0)}</span>}
     </span>
   );
 }
 
-const SUBS = ["fiqa", "sharpness", "pose", "illumination", "occlusion", "resolution"];
+const SUBS = ["fiqa", "sharpness", "pose", "illumination", "occlusion", "resolution"] as const;
 export function SubScoreBars({ sub }: { sub: Record<string, number> }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-1">
       {SUBS.map((k) => {
         const v = Number(sub?.[k] ?? 0);
         return (
           <div key={k} className="flex items-center gap-2 text-[10px] text-muted">
-            <span className="w-16 shrink-0 font-mono">{k}</span>
+            <span className="w-16 shrink-0 font-mono">{t(`sub_${k}` as TranslationKey)}</span>
             <div className="h-1.5 flex-1 rounded-full bg-raised">
               <div className={cn("h-full rounded-full", v >= 0.66 ? "bg-ok" : v >= 0.33 ? "bg-warn" : "bg-err")} style={{ width: `${v * 100}%` }} />
             </div>
@@ -66,6 +65,7 @@ export function SubScoreBars({ sub }: { sub: Record<string, number> }) {
 
 /** <img> for an authorised media path; re-renders when the media token is refreshed. */
 export function AuthImg({ path, extra, enhanced, className, ...p }: { path?: string | null; extra?: Record<string, string | number>; enhanced?: boolean } & Omit<ImgHTMLAttributes<HTMLImageElement>, "src">) {
+  const { t } = useI18n();
   const [, bump] = useState(0);
   useEffect(() => {
     const off = onMediaToken(() => bump((x) => x + 1));
@@ -80,7 +80,7 @@ export function AuthImg({ path, extra, enhanced, className, ...p }: { path?: str
   return (
     <div className="relative inline-block">
       {img}
-      <span className="absolute left-0 top-0 bg-err px-1 text-[9px] font-bold text-white">ENHANCED · NOT ORIGINAL</span>
+      <span className="absolute left-0 top-0 bg-err px-1 text-[9px] font-bold text-white">{t("enhancedNotOriginal")}</span>
     </div>
   );
 }
@@ -114,10 +114,11 @@ export function statusLabel(status: string) {
 }
 
 export function StatusChip({ status }: { status: string }) {
-  const [label, tone] = STATUS[status] ?? [status, "neutral"];
+  const { statusLabel: txStatus } = useI18n();
+  const [, tone] = STATUS[status] ?? [status, "neutral"];
   return (
     <Badge tone={tone} title={`status: ${status}`}>
-      {label}
+      {txStatus(status)}
     </Badge>
   );
 }

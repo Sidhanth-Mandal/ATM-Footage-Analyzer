@@ -43,8 +43,6 @@ class ModelRegistry:
         self.providers: dict[str, str] = {}
         self.files: dict[str, str] = {}
         self._torch = None
-        self._yoloe_classes: list[str] | None = None
-        self.hold_open_vocab = False
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -99,6 +97,16 @@ class ModelRegistry:
                 if self.torch.cuda.is_available():
                     self.torch.cuda.empty_cache()
 
+    def release_all(self) -> list[str]:
+        """Drop every cached model so a GPU subprocess gets the VRAM (models reload lazily afterwards)."""
+        with self._lock:
+            names = list(self._models)
+            self._models.clear()
+            gc.collect()
+            if self.torch.cuda.is_available():
+                self.torch.cuda.empty_cache()
+            return names
+
     # ------------------------------------------------------------------ models
     def person_pose(self):
         def f():
@@ -116,27 +124,6 @@ class ModelRegistry:
         """Fresh YOLO instance (tracker state is attached to the model object)."""
         from ultralytics import YOLO
         return YOLO(str(self.mdir / self.cfg.models.person_pose))
-
-    def open_vocab(self, classes: list[str]):
-        def f():
-            from ultralytics import YOLO
-            p = self.mdir / self.cfg.models.open_vocab
-            cwd = os.getcwd()
-            os.chdir(self.mdir)  # MobileCLIP text encoder is cached in models/
-            try:
-                m = YOLO(str(p))
-                m.set_classes(classes)
-            finally:
-                os.chdir(cwd)
-            self._yoloe_classes = list(classes)
-            self.files["open_vocab"] = p.name
-            self.providers["open_vocab"] = self.device
-            return m
-        m = self._get("open_vocab", f)
-        if self._yoloe_classes != list(classes):
-            m.set_classes(classes)
-            self._yoloe_classes = list(classes)
-        return m
 
     def face_det(self):
         def f():
@@ -189,14 +176,36 @@ class ModelRegistry:
             return m
         return self._get("parser", f)
 
-    def attrib(self):
+    def xseg(self):
+        """DeepFaceLab XSeg occlusion-aware face mask (hands, masks, hair over the face)."""
         def f():
-            from uniface import FaceAttribNet
-            m = FaceAttribNet(providers=self._ort_providers())
-            self._check_session("attrib", m.session)
-            self.files["attrib"] = "face_attrib_net.onnx"
+            from uniface import XSeg
+            m = XSeg(align_size=256, providers=self._ort_providers())
+            self._check_session("xseg", m.session)
+            self.files["xseg"] = "xseg.onnx"
             return m
-        return self._get("attrib", f)
+        return self._get("xseg", f)
+
+    def arcface(self):
+        """ArcFace ResNet (CNN, different training recipe from AdaFace): second opinion for identity audits."""
+        def f():
+            from uniface import ArcFace
+            from uniface.constants import ArcFaceWeights
+            m = ArcFace(model_name=ArcFaceWeights.RESNET, providers=self._ort_providers())
+            self._check_session("arcface", m.session)
+            self.files["arcface"] = "arcface_resnet.onnx"
+            return m
+        return self._get("arcface", f)
+
+    def siglip(self):
+        """SigLIP 2 image encoder (FP16 on the GPU) for whole-person appearance vectors."""
+        def f():
+            from ..appearance.siglip import SigLIP, model_path
+            m = SigLIP(self.device, fp16=bool(self.cfg.models.half))
+            self.files["siglip"] = model_path().name
+            self.providers["siglip"] = self.device
+            return m
+        return self._get("siglip", f)
 
     def ocr(self):
         def f():
@@ -263,9 +272,6 @@ class ModelRegistry:
         self.fiqa().score_aligned(face)
         self.head_pose().estimate(face)
         self.parser().parse(face)
-        from uniface.types import Face
-        self.attrib().predict(face, Face(bbox=np.array([0, 0, 112, 112], np.float32), confidence=1.0,
-                                         landmarks=np.zeros((5, 2), np.float32)))
 
 
 _registry: ModelRegistry | None = None

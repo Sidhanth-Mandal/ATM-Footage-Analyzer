@@ -6,16 +6,21 @@ import { fmtErr, get, post } from "../api/client";
 import type { CaseOut } from "../api/types";
 import { useAuth } from "../auth";
 import { StatusChip } from "../components/face";
-import { Button, Card, Dialog, Empty, ErrorBox, Input, Label, link, PageHeader, Spinner, th, tr } from "../components/ui";
-
-const caseSchema = z.object({ ref_no: z.string().trim().min(1, "reference required").max(64), title: z.string().trim().min(1, "title required").max(200) });
+import { Badge, Button, buttonClass, Card, Dialog, Empty, ErrorBox, Input, Label, link, PageHeader, Spinner, th, tr } from "../components/ui";
+import { VideoFaceSearchBox } from "../components/VideoFaceSearchBox";
+import { useI18n } from "../i18n";
 
 function NewCaseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useI18n();
   const [ref_no, setRef] = useState("");
   const [title, setTitle] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const qc = useQueryClient();
   const nav = useNavigate();
+  const caseSchema = z.object({
+    ref_no: z.string().trim().min(1, t("errRefReq")).max(64),
+    title: z.string().trim().min(1, t("errTitleReq")).max(200),
+  });
   const m = useMutation({
     mutationFn: (b: { ref_no: string; title: string }) => post<CaseOut>("/cases", b),
     onSuccess: (c) => {
@@ -26,7 +31,7 @@ function NewCaseDialog({ open, onClose }: { open: boolean; onClose: () => void }
     onError: (e) => setErr(fmtErr(e)),
   });
   return (
-    <Dialog open={open} onClose={onClose} title="New case">
+    <Dialog open={open} onClose={onClose} title={t("newCaseTitle")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -37,19 +42,19 @@ function NewCaseDialog({ open, onClose }: { open: boolean; onClose: () => void }
         }}
       >
         <div>
-          <Label>Case reference</Label>
-          <Input value={ref_no} onChange={(e) => setRef(e.target.value)} placeholder="e.g. FIR-2026-0412" />
+          <Label>{t("caseRefLabel")}</Label>
+          <Input value={ref_no} onChange={(e) => setRef(e.target.value)} placeholder={t("caseRefPlaceholder")} />
         </div>
         <div>
-          <Label>Title</Label>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Disputed withdrawal, ATM 01" />
+          <Label>{t("titleLabel")}</Label>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("titlePlaceholder")} />
         </div>
         {err && <ErrorBox error={err} />}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
+            {t("cancel")}
           </Button>
-          <Button disabled={m.isPending}>Create</Button>
+          <Button disabled={m.isPending}>{t("create")}</Button>
         </div>
       </form>
     </Dialog>
@@ -58,51 +63,78 @@ function NewCaseDialog({ open, onClose }: { open: boolean; onClose: () => void }
 
 export default function Cases() {
   const { can } = useAuth();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ["cases"], queryFn: () => get<CaseOut[]>("/cases") });
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Cases"
-        description="Each case holds the footage, transactions and evidence for one incident. Open a case to continue where you left off."
-        actions={can("investigator") && <Button onClick={() => setOpen(true)}>New case</Button>}
+        title={t("casesTitle")}
+        description={t("casesDesc")}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/face-search" className={buttonClass("outline", "md")}>
+              {t("faceSearchOpenPage")}
+            </Link>
+            {can("investigator") && <Button onClick={() => setOpen(true)}>{t("newCaseBtn")}</Button>}
+          </div>
+        }
       />
+      <Card
+        title={
+          <div className="flex items-center gap-2">
+            <span>{t("faceSearchTitle")}</span>
+            <Badge tone="accent">AdaFace · Milvus</Badge>
+          </div>
+        }
+        description={t("faceSearchCardDesc")}
+        actions={
+          <Link to="/face-search" className={buttonClass("ghost", "sm")}>
+            {t("faceSearchOpenPage")} →
+          </Link>
+        }
+      >
+        <VideoFaceSearchBox compact />
+      </Card>
       <Card>
         {q.isLoading && <Spinner />}
         {q.error && <ErrorBox error={q.error} />}
-        {q.data && !q.data.length && <Empty>{can("investigator") ? "No cases yet. Create one to upload footage." : "You are not a member of any case yet."}</Empty>}
+        {q.data && !q.data.length && <Empty>{can("investigator") ? t("noCasesInvestigator") : t("noCasesViewer")}</Empty>}
         {!!q.data?.length && (
           <table className="w-full text-sm">
             <thead>
               <tr>
-                <th className={th}>Reference</th>
-                <th className={th}>Title</th>
-                <th className={th}>Clips</th>
-                <th className={th}>Status</th>
-                <th className={th}>Created</th>
+                <th className={th}>{t("colReference")}</th>
+                <th className={th}>{t("colTitle")}</th>
+                <th className={th}>{t("colClips")}</th>
+                <th className={th}>{t("colStatusHeader")}</th>
+                <th className={th}>{t("colCreated")}</th>
               </tr>
             </thead>
             <tbody>
-              {q.data.map((c) => (
-                <tr key={c.id} className={`${tr} hover:bg-raised/50`}>
-                  <td className="py-3 pr-3 font-medium">
-                    <Link className={`${link} font-mono`} to={`/cases/${c.id}`}>
-                      {c.ref_no}
-                    </Link>
-                  </td>
-                  <td className="pr-3">
-                    <div>{c.title}</div>
-                    <div className="text-xs text-muted">
-                      {c.member_ids?.length || 0} member{c.member_ids?.length === 1 ? "" : "s"}
-                    </div>
-                  </td>
-                  <td className="pr-3">{c.n_clips}</td>
-                  <td className="pr-3">
-                    <StatusChip status={c.status} />
-                  </td>
-                  <td className="text-muted">{new Date(c.created_at).toLocaleString()}</td>
-                </tr>
-              ))}
+              {q.data.map((c) => {
+                const n = c.member_ids?.length || 0;
+                return (
+                  <tr key={c.id} className={`${tr} hover:bg-raised/50`}>
+                    <td className="py-3 pr-3 font-medium">
+                      <Link className={`${link} font-mono`} to={`/cases/${c.id}`}>
+                        {c.ref_no}
+                      </Link>
+                    </td>
+                    <td className="pr-3">
+                      <div>{c.title}</div>
+                      <div className="text-xs text-muted">
+                        {n === 1 ? t("memberSingular", { n }) : t("memberPlural", { n })}
+                      </div>
+                    </td>
+                    <td className="pr-3">{c.n_clips}</td>
+                    <td className="pr-3">
+                      <StatusChip status={c.status} />
+                    </td>
+                    <td className="text-muted">{new Date(c.created_at).toLocaleString()}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
