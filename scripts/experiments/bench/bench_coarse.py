@@ -1,6 +1,6 @@
 """Time the coarse pass (presence scan + tracked pose pass) on clips.
 
-Usage: python scripts/bench/bench_coarse.py [--cam fascia|lobby] <video> [...]
+Usage: python scripts/experiments/bench/bench_coarse.py [--cam fascia|lobby] <video> [...]
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 
 from atmcctv.core.persons import coarse_pass  # noqa: E402

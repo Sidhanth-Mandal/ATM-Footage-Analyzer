@@ -5,9 +5,9 @@ each video's clothing/accessories (Milvus `appearance`), episode alerts, and fac
 `templates`) are stored and immediately searchable before moving on to the next video.
 
 Usage:
-  .venv\\Scripts\\python.exe scripts\\process_raw_videos.py
-  .venv\\Scripts\\python.exe scripts\\process_raw_videos.py --metadata-only
-  .venv\\Scripts\\python.exe scripts\\process_raw_videos.py --limit 10
+  .venv\\Scripts\\python.exe scripts\\experiments\\process_raw_videos.py
+  .venv\\Scripts\\python.exe scripts\\experiments\\process_raw_videos.py --metadata-only
+  .venv\\Scripts\\python.exe scripts\\experiments\\process_raw_videos.py --limit 10
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from sqlmodel import select  # noqa: E402

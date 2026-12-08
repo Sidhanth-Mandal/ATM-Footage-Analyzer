@@ -1,10 +1,10 @@
 """Match an input face image against the Milvus `faces` / `templates` index and display similar database faces.
 
 Usage:
-  .venv\\Scripts\\python.exe scripts\\match_face.py path\\to\\face.jpg
-  .venv\\Scripts\\python.exe scripts\\match_face.py path\\to\\face.jpg --top-k 10 --mode tracks
-  .venv\\Scripts\\python.exe scripts\\match_face.py path\\to\\face.jpg --mode faces --min-score 0.25
-  .venv\\Scripts\\python.exe scripts\\match_face.py path\\to\\aligned.png --already-aligned --no-show
+  .venv\\Scripts\\python.exe scripts\\experiments\\match_face.py path\\to\\face.jpg
+  .venv\\Scripts\\python.exe scripts\\experiments\\match_face.py path\\to\\face.jpg --top-k 10 --mode tracks
+  .venv\\Scripts\\python.exe scripts\\experiments\\match_face.py path\\to\\face.jpg --mode faces --min-score 0.25
+  .venv\\Scripts\\python.exe scripts\\experiments\\match_face.py path\\to\\aligned.png --already-aligned --no-show
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from sqlmodel import select
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from atmcctv import paths  # noqa: E402

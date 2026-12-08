@@ -1,6 +1,6 @@
 """Benchmark person-present window extraction: current presence_windows vs teammate extract_people_episodes.
 
-Usage: python scripts/bench/bench_episodes.py <video> [<video> ...]
+Usage: python scripts/experiments/bench/bench_episodes.py <video> [<video> ...]
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "teammate-pipeline" / "src"))
 

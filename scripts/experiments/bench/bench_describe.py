@@ -1,6 +1,6 @@
 """Benchmark the appearance stage on one clip: coarse pass -> keyframes -> SigLIP 2 -> Qwen3-VL profiles.
 
-Usage: python scripts/bench/bench_describe.py <video> [--parallel N] [--ctx N] [--max-tracks N]
+Usage: python scripts/experiments/bench/bench_describe.py <video> [--parallel N] [--ctx N] [--max-tracks N]
 Writes crops + results to data/tmp/bench_describe/<clip stem>/.
 """
 
@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 
 import cv2  # noqa: E402

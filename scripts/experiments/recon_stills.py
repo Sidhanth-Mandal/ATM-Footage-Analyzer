@@ -1,6 +1,6 @@
 """Run the face reconstruction pipeline on still images (treated as views of one person).
 
-    python scripts/recon_stills.py "tests/bad faces" [--out data/tmp/recon_stills] [--each]
+    python scripts/experiments/recon_stills.py scripts/experiments/bad_faces [--out data/tmp/recon_stills] [--each]
 
 Each image becomes one 'frame' of a synthetic face track, so stage 1 (keyframes), stage 3 (3D fusion),
 stage 4 (restoration) and stage 5 (identity audit, labels, contact sheet) run unchanged.
@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from atmcctv.core.registry import ModelRegistry  # noqa: E402
 from atmcctv.core.types import PersonTrack, TrackSample  # noqa: E402

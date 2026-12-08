@@ -1,6 +1,6 @@
 """Exercise the appearance API (search, people, alerts) against the data_bench sandbox via FastAPI TestClient.
 
-Usage: python scripts/bench/bench_search.py "blue shirt" "backpack" ...
+Usage: python scripts/experiments/bench/bench_search.py "blue shirt" "backpack" ...
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SANDBOX = ROOT / "data_bench"
 os.environ["ATMCCTV_CONFIG"] = str(SANDBOX / "bench.yaml")
 os.environ.setdefault("ATMCCTV_SECRET", secrets.token_hex(24))

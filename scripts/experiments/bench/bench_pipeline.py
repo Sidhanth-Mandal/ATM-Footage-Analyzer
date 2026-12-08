@@ -1,6 +1,6 @@
 """Run the real job graph (worker handlers) on clips in an isolated sandbox and report per-stage timings.
 
-Usage: python scripts/bench/bench_pipeline.py [--kind gallery|transaction] <video> [<video> ...]
+Usage: python scripts/experiments/bench/bench_pipeline.py [--kind gallery|transaction] <video> [<video> ...]
 
 Sandbox: data_bench/ (own SQLite DB, case files) and its own Milvus Lite server on port 19540, so the real
 data/ is never touched.
@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SANDBOX = ROOT / "data_bench"
 SANDBOX.mkdir(exist_ok=True)
 cfg_path = SANDBOX / "bench.yaml"
