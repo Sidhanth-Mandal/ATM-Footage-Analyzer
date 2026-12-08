@@ -6,6 +6,14 @@ atmcctv create-user <username> --role admin|investigator|viewer
 atmcctv atms-sync
 atmcctv verify-audit
 atmcctv bench <video>
+
+Appearance / episode commands (atmcctv.appearance.cli):
+atmcctv extract-episodes <video|dir> ... [--json-out FILE]
+atmcctv index <video|dir> ... [--case REF] [--faces] [--report FILE]
+atmcctv search "<query>" [--case REF] [--top-k N] [--suspicious-only] [--report FILE]
+atmcctv list-suspicious [--case REF] [--min-score N] [--report FILE]
+atmcctv list-episodes [--case REF]
+atmcctv list-tracks [--case REF]
 """
 
 from __future__ import annotations
@@ -264,6 +272,9 @@ def main(argv=None):
     p.set_defaults(fn=cmd_create_user)
     sp.add_parser("atms-sync").set_defaults(fn=cmd_atms_sync)
     sp.add_parser("verify-audit").set_defaults(fn=cmd_verify_audit)
+    from .appearance.cli import add_commands
+
+    add_commands(sp)
     a = ap.parse_args(argv)
     a.fn(a)
 

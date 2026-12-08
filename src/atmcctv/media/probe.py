@@ -405,8 +405,8 @@ def make_proxy(src: Path, dst: Path, cfg) -> tuple[bool, str]:
     )
 
 
-def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> IngestResult:
-    """Probe, decide, normalise if needed, and always build a browser proxy."""
+def ingest(original: Path, workdir: Path, cfg, sha: str | None = None, proxy: bool = True) -> IngestResult:
+    """Probe, decide, normalise if needed, and build a browser proxy (skipped with proxy=False, CLI only)."""
     workdir.mkdir(parents=True, exist_ok=True)
     decisions: list[str] = []
     p, err, input_args = probe(original, cfg, sha)
@@ -502,8 +502,13 @@ def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> Ingest
         normalised = False
         decisions.append("decoded as is (no normalisation needed)")
 
-    proxy = workdir / "proxy.mp4"
-    ok, msg = make_proxy(analysis, proxy, cfg)
+    if not proxy:
+        decisions.append("browser proxy skipped")
+        return IngestResult(
+            p, analysis, sha256_file(analysis) if normalised else p.sha256, normalised, None, None, None, decisions
+        )
+    proxy_path = workdir / "proxy.mp4"
+    ok, msg = make_proxy(analysis, proxy_path, cfg)
     if not ok:
         return IngestResult(
             p,
@@ -523,8 +528,8 @@ def ingest(original: Path, workdir: Path, cfg, sha: str | None = None) -> Ingest
         analysis,
         sha256_file(analysis) if normalised else p.sha256,
         normalised,
-        proxy,
-        sha256_file(proxy),
+        proxy_path,
+        sha256_file(proxy_path),
         None,
         decisions,
     )

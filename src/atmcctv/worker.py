@@ -31,18 +31,19 @@ STALE_S = 60
 _stop = False
 
 
-def claim() -> Job | None:
+def claim(case_id: str | None = None) -> Job | None:
+    """Claim the next runnable job (optionally only jobs of one case, used by `atmcctv index`)."""
     with write_session() as s:
-        row = s.exec(
-            text(
-                "SELECT id FROM job WHERE status='queued' AND (depends_on IS NULL OR depends_on IN "
-                "(SELECT id FROM job WHERE status='done')) "
-                # interactive steps (an investigator is waiting) before batch gallery indexing
-                # appearance descriptions last, so consecutive describe jobs share one llama-server start
-                "ORDER BY CASE type WHEN 'describe' THEN 3 WHEN 'index' THEN 2 WHEN 'behaviour' THEN 1 ELSE 0 END, "
-                "created_at, id LIMIT 1"
-            )
-        ).first()
+        q = text(
+            "SELECT id FROM job WHERE status='queued' AND (depends_on IS NULL OR depends_on IN "
+            "(SELECT id FROM job WHERE status='done')) "
+            + ("AND case_id = :case_id " if case_id else "")
+            # interactive steps (an investigator is waiting) before batch gallery indexing
+            # appearance descriptions last, so consecutive describe jobs share one llama-server start
+            + "ORDER BY CASE type WHEN 'describe' THEN 3 WHEN 'index' THEN 2 WHEN 'behaviour' THEN 1 ELSE 0 END, "
+            "created_at, id LIMIT 1"
+        )
+        row = s.exec(q.bindparams(case_id=case_id) if case_id else q).first()
         if not row:
             return None
         j = s.get(Job, row[0])
