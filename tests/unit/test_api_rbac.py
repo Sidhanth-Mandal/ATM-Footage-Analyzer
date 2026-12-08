@@ -1,4 +1,5 @@
 """Role matrix: every state-changing route returns 403 for viewer; membership hides other cases."""
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 @pytest.fixture(scope="module")
 def client():
     from atmcctv.api.main import app
+
     with TestClient(app) as c:
         yield c
 
@@ -15,6 +17,7 @@ def _mkuser(name, role):
     from atmcctv.api.auth import hash_password
     from atmcctv.db.models import User
     from atmcctv.db.session import init_db, write_session
+
     init_db()
     with write_session() as s:
         if not s.exec(select(User).where(User.username == name)).first():
@@ -60,8 +63,11 @@ def test_viewer_gets_403_on_every_write_route(client, tokens):
     case = client.post("/api/cases", json={"ref_no": "R1", "title": "t"}, headers=tokens["inv"]).json()["id"]
     for method, path, body in WRITE_ROUTES:
         p = path.format(case=case)
-        r = getattr(client, method)(p, json=body, headers=tokens["view"]) if body is not None else \
-            getattr(client, method)(p, headers=tokens["view"])
+        r = (
+            getattr(client, method)(p, json=body, headers=tokens["view"])
+            if body is not None
+            else getattr(client, method)(p, headers=tokens["view"])
+        )
         assert r.status_code == 403, (method, p, r.status_code, r.text)
     files = {"file": ("a.mp4", b"\x00" * 10, "video/mp4")}
     r = client.post(f"/api/cases/{case}/clips", files=files, headers=tokens["view"])

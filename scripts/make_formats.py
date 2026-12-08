@@ -6,6 +6,7 @@ Writes MP4, AVI (MPEG-4 Part 2 and MJPEG), MOV, MKV, WMV (WMV2), FLV, MPG (MPEG-
 an interlaced copy, a truncated file, a renamed non-video file and an HLS playlist, plus expected.json
 with the expected ingest outcome for each (used by scripts/evaluate.py --ingest).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,18 +45,60 @@ def main():
     make("mpg_mpeg2.mpg", ["-c:v", "mpeg2video", "-b:v", "4M", "-an"], normalised=None)
     make("raw_h264.264", ["-c:v", "libx264", "-bsf:v", "h264_mp4toannexb", "-an", "-f", "h264"], normalised=True)
     # VFR: drop frames irregularly, keep timestamps
-    ff("-i", str(src), "-t", "6", "-vf", "scale=960:-2,select='not(mod(n\\,3))+not(mod(n\\,7))',setpts=N/FRAME_RATE/TB",
-       "-fps_mode", "vfr", "-c:v", "libx264", "-an", str(out / "vfr.mkv"))
-    ff("-i", str(src), "-t", "6", "-vf", "select='if(lt(mod(n\\,10)\\,5)\\,1\\,not(mod(n\\,3)))'",
-       "-fps_mode", "vfr", "-c:v", "libx264", "-an", str(out / "vfr_select.mp4"))
+    ff(
+        "-i",
+        str(src),
+        "-t",
+        "6",
+        "-vf",
+        "scale=960:-2,select='not(mod(n\\,3))+not(mod(n\\,7))',setpts=N/FRAME_RATE/TB",
+        "-fps_mode",
+        "vfr",
+        "-c:v",
+        "libx264",
+        "-an",
+        str(out / "vfr.mkv"),
+    )
+    ff(
+        "-i",
+        str(src),
+        "-t",
+        "6",
+        "-vf",
+        "select='if(lt(mod(n\\,10)\\,5)\\,1\\,not(mod(n\\,3)))'",
+        "-fps_mode",
+        "vfr",
+        "-c:v",
+        "libx264",
+        "-an",
+        str(out / "vfr_select.mp4"),
+    )
     exp["vfr.mkv"] = {"accept": True, "normalised": None, "code": None}
     exp["vfr_select.mp4"] = {"accept": True, "normalised": True, "code": None}
-    ff("-i", str(src), "-t", "6", "-vf", "scale=720:576,interlace", "-c:v", "libx264", "-flags", "+ilme+ildct",
-       "-x264opts", "tff=1", "-an", str(out / "interlaced.mkv"))
+    ff(
+        "-i",
+        str(src),
+        "-t",
+        "6",
+        "-vf",
+        "scale=720:576,interlace",
+        "-c:v",
+        "libx264",
+        "-flags",
+        "+ilme+ildct",
+        "-x264opts",
+        "tff=1",
+        "-an",
+        str(out / "interlaced.mkv"),
+    )
     exp["interlaced.mkv"] = {"accept": True, "normalised": True, "code": None}
     data = (out / "mp4_h264.mp4").read_bytes()
     (out / "truncated.mp4").write_bytes(data[: len(data) // 50])
-    exp["truncated.mp4"] = {"accept": False, "normalised": None, "code": ["CORRUPT", "UNSUPPORTED_CONTAINER", "NO_VIDEO_STREAM"]}
+    exp["truncated.mp4"] = {
+        "accept": False,
+        "normalised": None,
+        "code": ["CORRUPT", "UNSUPPORTED_CONTAINER", "NO_VIDEO_STREAM"],
+    }
     (out / "not_a_video.mp4").write_bytes(b"This is a text file renamed to .mp4\n" * 200)
     exp["not_a_video.mp4"] = {"accept": False, "normalised": None, "code": ["UNSUPPORTED_CONTAINER", "CORRUPT"]}
     (out / "playlist.m3u8").write_text("#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6.0,\nmp4_h264.mp4\n#EXT-X-ENDLIST\n")

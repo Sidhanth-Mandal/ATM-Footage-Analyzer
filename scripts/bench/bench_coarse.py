@@ -2,6 +2,7 @@
 
 Usage: python scripts/bench/bench_coarse.py [--cam fascia|lobby] <video> [...]
 """
+
 from __future__ import annotations
 
 import sys
@@ -39,14 +40,19 @@ def main(argv: list[str]) -> None:
             el = time.perf_counter() - t0
         s1 = marks.get("stage2", time.perf_counter()) - t0
         cov = sum(b - a for a, b in meta["windows"])
-        extra = {"crops": sum(len(v) for v in cap.get("body", {}).values()),
-                 "scenes": sum(len(v) for v in cap.get("scenes", {}).values()),
-                 "tamper": len(meta.get("tamper", [])), "ghosts": len(meta.get("static_ghosts", [])),
-                 "ghost_tracks": meta.get("ghost_tracks_dropped"),
-                 "face_samples": sum(1 for t in tracks for s in t.samples if s.face_bbox is not None),
-                 "face_tracks": sum(1 for t in tracks if t.source == "face")}
-        print(f"{Path(v).name[:50]:50s} dur={dur:5.0f}s total={el:6.1f}s ({dur / el:5.1f}x RT) "
-              f"scan={s1:5.1f}s track={el - s1:5.1f}s over {cov:.0f}s -> {len(tracks)} tracks {extra}")
+        extra = {
+            "crops": sum(len(v) for v in cap.get("body", {}).values()),
+            "scenes": sum(len(v) for v in cap.get("scenes", {}).values()),
+            "tamper": len(meta.get("tamper", [])),
+            "ghosts": len(meta.get("static_ghosts", [])),
+            "ghost_tracks": meta.get("ghost_tracks_dropped"),
+            "face_samples": sum(1 for t in tracks for s in t.samples if s.face_bbox is not None),
+            "face_tracks": sum(1 for t in tracks if t.source == "face"),
+        }
+        print(
+            f"{Path(v).name[:50]:50s} dur={dur:5.0f}s total={el:6.1f}s ({dur / el:5.1f}x RT) "
+            f"scan={s1:5.1f}s track={el - s1:5.1f}s over {cov:.0f}s -> {len(tracks)} tracks {extra}"
+        )
 
 
 if __name__ == "__main__":

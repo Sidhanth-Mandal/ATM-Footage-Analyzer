@@ -19,6 +19,7 @@ Method
      observed-only image; a second "filled" image mirrors the other side of the face into holes (for restorers).
 Progress is printed as JSON lines: {"progress": 0.4, "msg": "..."}.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,11 +37,19 @@ import numpy as np
 T0 = time.perf_counter()
 
 # FFHQ 512 five-point template (left eye, right eye, nose, left mouth, right mouth) in image coordinates
-FFHQ_512 = np.array([[192.98138, 239.94708], [318.90277, 240.19366], [256.63416, 314.01935],
-                     [201.26117, 371.41043], [313.08905, 371.15118]], np.float32)
-EYEBALL_START = 3931       # FLAME 2023: vertices >= 3931 belong to the two eyeballs
-BG = 0.90                  # passport-style light grey background
-HOLE = 0.55                # unobserved texels in the observed-only render
+FFHQ_512 = np.array(
+    [
+        [192.98138, 239.94708],
+        [318.90277, 240.19366],
+        [256.63416, 314.01935],
+        [201.26117, 371.41043],
+        [313.08905, 371.15118],
+    ],
+    np.float32,
+)
+EYEBALL_START = 3931  # FLAME 2023: vertices >= 3931 belong to the two eyeballs
+BG = 0.90  # passport-style light grey background
+HOLE = 0.55  # unobserved texels in the observed-only render
 
 
 def emit(frac: float, msg: str) -> None:
@@ -53,8 +62,10 @@ def log(msg: str) -> None:
 
 # ---------------------------------------------------------------------------------------------- helpers
 
+
 def vertex_normals(v, faces):
     import torch
+
     f = faces.long()
     v0, v1, v2 = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
     fn = torch.cross(v1 - v0, v2 - v0, dim=-1)
@@ -68,6 +79,7 @@ def gauss_blur(x, sigma: float):
     """Separable Gaussian blur of (N,C,H,W)."""
     import torch
     import torch.nn.functional as F
+
     r = int(math.ceil(3 * sigma))
     t = torch.arange(-r, r + 1, device=x.device, dtype=x.dtype)
     k = torch.exp(-0.5 * (t / sigma) ** 2)
@@ -111,6 +123,7 @@ def hatch(h: int, w: int, period: int = 14) -> np.ndarray:
 
 # ---------------------------------------------------------------------------------------------- photometry
 
+
 def match_lab(src: np.ndarray, ref: np.ndarray, m: np.ndarray) -> tuple[np.ndarray, dict]:
     """Per-channel LAB gain/bias mapping src -> ref over mask m. Returns corrected src (RGB 0..1)."""
     if m.sum() < 400:
@@ -138,14 +151,19 @@ def match_lab(src: np.ndarray, ref: np.ndarray, m: np.ndarray) -> tuple[np.ndarr
 
 # ---------------------------------------------------------------------------------------------- main
 
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--rdf", required=True, help="RealDenseFace repository root")
     ap.add_argument("--uv_size", type=int, default=1024)
     ap.add_argument("--render_size", type=int, default=1024)
-    ap.add_argument("--max_reproj_iod", type=float, default=0.30,
-                    help="drop keyframes whose median reprojection error exceeds this fraction of the IOD")
+    ap.add_argument(
+        "--max_reproj_iod",
+        type=float,
+        default=0.30,
+        help="drop keyframes whose median reprojection error exceeds this fraction of the IOD",
+    )
     ap.add_argument("--fov_min", type=float, default=15.0)
     ap.add_argument("--fov_max", type=float, default=85.0)
     ap.add_argument("--render_expression", choices=("observed", "neutral"), default="observed")
@@ -166,8 +184,14 @@ def main() -> None:
     import nvdiffrast.torch as dr
     from common.config import INVISIBLE_LOG_VAR
     from common.types import FittingOutput, InferenceOutput
-    from tracker import (FLAMEConfig, GNFlameOptimizer, GNFlameOptimizerConfig, RealDenseFaceInferenceConfig,
-                         RealDenseFaceInferencer, load_fitting_config)
+    from tracker import (
+        FLAMEConfig,
+        GNFlameOptimizer,
+        GNFlameOptimizerConfig,
+        RealDenseFaceInferenceConfig,
+        RealDenseFaceInferencer,
+        load_fitting_config,
+    )
     from camera import PerspectiveCamera
 
     torch.set_grad_enabled(False)
@@ -179,13 +203,22 @@ def main() -> None:
         def _create_face_detector(self):
             return None
 
-    flame_cfg = FLAMEConfig(flame_model_path=str(rdf / "weights/flame/flame2023.pkl"),
-                            flame_assets_path=str(rdf / "weights/flame/flame_assets.npz"), num_expressions=100)
+    flame_cfg = FLAMEConfig(
+        flame_model_path=str(rdf / "weights/flame/flame2023.pkl"),
+        flame_assets_path=str(rdf / "weights/flame/flame_assets.npz"),
+        num_expressions=100,
+    )
     emit(0.02, "loading RealDenseFace ViT-B")
-    inf = Inferencer(RealDenseFaceInferenceConfig(
-        model_config_path=str(rdf / "configs/model/vitb.yaml"),
-        model_weights_path=str(rdf / "weights/realdenseface/vitb.pth"),
-        flame=flame_cfg, device="cuda", compile_model=False, filter_occluded_vertices=True))
+    inf = Inferencer(
+        RealDenseFaceInferenceConfig(
+            model_config_path=str(rdf / "configs/model/vitb.yaml"),
+            model_weights_path=str(rdf / "weights/realdenseface/vitb.pth"),
+            flame=flame_cfg,
+            device="cuda",
+            compile_model=False,
+            filter_occluded_vertices=True,
+        )
+    )
 
     # ------------------------------------------------------------------ 1. dense correspondences per keyframe
     frames, masks, infs, info = [], [], [], []
@@ -205,8 +238,17 @@ def main() -> None:
         occluded = (mk[yi, xi] < 128) | ~inb
         lv_c[occluded] = INVISIBLE_LOG_VAR
         lv_d[occluded] = INVISIBLE_LOG_VAR
-        infs.append(InferenceOutput(vertex_coord=vc, vertex_coord_log_var=lv_c, vertex_depth=o.vertex_depth,
-                                    vertex_depth_log_var=lv_d, face_bbox=o.face_bbox, image_width=W, image_height=H))
+        infs.append(
+            InferenceOutput(
+                vertex_coord=vc,
+                vertex_coord_log_var=lv_c,
+                vertex_depth=o.vertex_depth,
+                vertex_depth_log_var=lv_d,
+                face_bbox=o.face_bbox,
+                image_width=W,
+                image_height=H,
+            )
+        )
         frames.append(rgb)
         masks.append(mk)
         info.append({"kf": i, "masked_vertex_frac": round(float(occluded.mean()), 4)})
@@ -215,8 +257,9 @@ def main() -> None:
     torch.cuda.empty_cache()
 
     # ------------------------------------------------------------------ 2. shared-identity multi-view fit
-    opt_cfg = load_fitting_config(str(rdf / "configs/fitting/video_offline.yaml"), GNFlameOptimizerConfig,
-                                  flame=flame_cfg, device="cuda")
+    opt_cfg = load_fitting_config(
+        str(rdf / "configs/fitting/video_offline.yaml"), GNFlameOptimizerConfig, flame=flame_cfg, device="cuda"
+    )
     opt_cfg.fov_y_min, opt_cfg.fov_y_max = float(args.fov_min), float(args.fov_max)
     opt = GNFlameOptimizer(opt_cfg)
     ref = int(man["reference"])
@@ -243,8 +286,17 @@ def main() -> None:
 
     def joint(sel: list[int]):
         idx = torch.as_tensor(sel, device=dev)
-        return opt._register(view, viewproj, vc_all[idx], vd_all[idx], lvc_all[idx], lvd_all[idx],
-                             init_identity=None, init_x=x0[idx], num_iters=30)
+        return opt._register(
+            view,
+            viewproj,
+            vc_all[idx],
+            vd_all[idx],
+            lvc_all[idx],
+            lvd_all[idx],
+            init_identity=None,
+            init_x=x0[idx],
+            num_iters=30,
+        )
 
     emit(0.47, f"joint shared-identity fit over {len(kfs)} views")
     use = list(range(len(kfs)))
@@ -309,7 +361,7 @@ def main() -> None:
         rast_img, _ = dr.rasterize(glctx, clip[None].contiguous(), faces, (H, W))
         depth_img, _ = dr.interpolate(clip[None, :, 3:4].contiguous(), rast_img, faces)
         depth_img = torch.where(rast_img[..., 3:4] > 0, depth_img, torch.full_like(depth_img, 1e6))
-        P, _ = dr.interpolate(Vk[None].contiguous(), rast_uv, faces)                       # (1,S,S,3)
+        P, _ = dr.interpolate(Vk[None].contiguous(), rast_uv, faces)  # (1,S,S,3)
         N, _ = dr.interpolate(vertex_normals(Vk, faces)[None].contiguous(), rast_uv, faces)
         N = F.normalize(N[0], dim=-1)
         conf_v = (torch.from_numpy(infs[k].vertex_coord_log_var[:, 0] < 10.0).float().to(dev))[:, None]
@@ -322,13 +374,14 @@ def main() -> None:
         msk_t = torch.from_numpy(masks[k]).to(dev)[None, None].float() / 255.0
         col = F.grid_sample(img_t, grid, mode="bilinear", padding_mode="border", align_corners=False)[0]
         msk = F.grid_sample(msk_t, grid, mode="bilinear", padding_mode="zeros", align_corners=False)[0, 0]
-        dimg = F.grid_sample(depth_img.permute(0, 3, 1, 2), grid, mode="nearest", padding_mode="border",
-                             align_corners=False)[0, 0]
-        visible = (w_[..., 0] <= dimg + 0.008)
+        dimg = F.grid_sample(
+            depth_img.permute(0, 3, 1, 2), grid, mode="nearest", padding_mode="border", align_corners=False
+        )[0, 0]
+        visible = w_[..., 0] <= dimg + 0.008
         inb = (ndc.abs() <= 1.0).all(-1)
         vdir = F.normalize(cam_pos.view(1, 1, 3) - P[0], dim=-1)
         cosang = (N * vdir).sum(-1).clamp_min(0.0)
-        w = (texel_ok & visible & inb).float() * msk * cosang ** 3 * CONF[0, ..., 0]
+        w = (texel_ok & visible & inb).float() * msk * cosang**3 * CONF[0, ..., 0]
         w = w * float(q_all[k]) * float(res_w[k])
         w = torch.where(w > 1e-4, w, torch.zeros_like(w))
         cols[k] = col.permute(1, 2, 0).cpu().numpy()
@@ -360,8 +413,8 @@ def main() -> None:
         v = (w > 0).float()
         low, _ = norm_blur(c, v, sig)
         high = (c - low) * v
-        wl = gauss_blur(w, sig) * v          # smooth weights -> seamless illumination
-        wh = w ** 4                           # sharp weights -> detail from the single best view per texel
+        wl = gauss_blur(w, sig) * v  # smooth weights -> seamless illumination
+        wh = w**4  # sharp weights -> detail from the single best view per texel
         num_l += wl * low
         den_l += wl
         num_h += wh * high
@@ -383,12 +436,13 @@ def main() -> None:
     v_can, _ = opt._calc_canonical_flame(identity)
     vc_np = v_can.detach().cpu().numpy()
     from scipy.spatial import cKDTree
+
     mirrored = vc_np * np.array([-1, 1, 1], np.float32)
     mir_idx = torch.from_numpy(cKDTree(vc_np).query(mirrored)[1].astype(np.int64)).to(dev)
-    fv = faces.long()[tri]                                  # (S,S,3) vertex ids per texel
+    fv = faces.long()[tri]  # (S,S,3) vertex ids per texel
     b0, b1 = rast_uv[0, ..., 0], rast_uv[0, ..., 1]
     bary = torch.stack([b0, b1, 1 - b0 - b1], -1)
-    muv = (vuv[mir_idx[fv]] * bary[..., None]).sum(-2)     # mirrored texel's UV
+    muv = (vuv[mir_idx[fv]] * bary[..., None]).sum(-2)  # mirrored texel's UV
     mgrid = (muv * 2 - 1).view(1, S, S, 2)
     fz = fused.permute(2, 0, 1)[None]
     m_col = F.grid_sample(fz, mgrid, mode="bilinear", align_corners=False)[0].permute(1, 2, 0)
@@ -425,8 +479,8 @@ def main() -> None:
     ps = opt.pose_start
     if args.render_expression == "neutral":
         x_r = torch.zeros_like(x_r)
-    x_r[ps:ps + 6] = 0.0                       # global + neck rotation
-    x_r[opt.trans_start:opt.dim_x] = 0.0        # translation
+    x_r[ps : ps + 6] = 0.0  # global + neck rotation
+    x_r[opt.trans_start : opt.dim_x] = 0.0  # translation
     Vn, _ = opt.decode(FittingOutput(identity=identity, x=x_r))
     Vn = Vn.reshape(-1, 3)
     key_v = torch.from_numpy(np.unique(key_faces)).to(dev).long()
@@ -437,9 +491,13 @@ def main() -> None:
     R = int(args.render_size)
     fov_r = math.radians(14.0)
     dist = face_h * 1.6 / (2 * math.tan(fov_r / 2))
-    rcam = PerspectiveCamera(fov_y=fov_r, rot=np.diag([1.0, -1.0, -1.0]).astype(np.float32),
-                             pos=np.array([float(center[0]), float(center[1]), float(center[2]) + dist], np.float32),
-                             width=R, height=R)
+    rcam = PerspectiveCamera(
+        fov_y=fov_r,
+        rot=np.diag([1.0, -1.0, -1.0]).astype(np.float32),
+        pos=np.array([float(center[0]), float(center[1]), float(center[2]) + dist], np.float32),
+        width=R,
+        height=R,
+    )
     rvp = rcam.get_full_proj.to(dev, torch.float32)
     rclip = (F.pad(Vn, [0, 1], value=1.0) @ rvp.T)[None].contiguous()
     rast_r, _ = dr.rasterize(glctx, rclip, faces, (R, R))
@@ -482,8 +540,14 @@ def main() -> None:
         raise RuntimeError("could not compute the FFHQ alignment of the render")
 
     def align(img01: np.ndarray, border=BG) -> np.ndarray:
-        return cv2.warpAffine(img01.astype(np.float32), M, (512, 512), flags=cv2.INTER_CUBIC,
-                              borderMode=cv2.BORDER_CONSTANT, borderValue=(border, border, border))
+        return cv2.warpAffine(
+            img01.astype(np.float32),
+            M,
+            (512, 512),
+            flags=cv2.INTER_CUBIC,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=(border, border, border),
+        )
 
     a0_np, a0f_np, covr_np = a0.cpu().numpy(), a0f.cpu().numpy(), covr.cpu().numpy()
     save_rgb(out / "A0_render.png", a0_np)
@@ -496,22 +560,40 @@ def main() -> None:
     cv2.imwrite(str(out / "observed_mask_512.png"), to_u8(seen_512))
     save_rgb(out / "uv_atlas.png", np.where(observed.cpu().numpy()[..., None], fused.cpu().numpy(), HOLE))
     save_rgb(out / "uv_coverage.png", heat(cov01.cpu().numpy() * observed.cpu().numpy(), tex_np))
-    np.savez_compressed(out / "flame_fit.npz", identity=identity.cpu().numpy(), x=X.cpu().numpy(),
-                        used_keyframes=np.asarray(use), fov_y_deg=np.float32(fov))
+    np.savez_compressed(
+        out / "flame_fit.npz",
+        identity=identity.cpu().numpy(),
+        x=X.cpu().numpy(),
+        used_keyframes=np.asarray(use),
+        fov_y_deg=np.float32(fov),
+    )
     lmk_512 = (np.c_[src3, np.ones(3)] @ M.T).astype(np.float32)
 
     res = {
         "geometry_engine": "RealDenseFace ViT-B + FLAME 2023 (shared-identity Gauss-Newton, multi-view)",
         "camera_fov_y_deg": round(fov, 3),
-        "used_keyframes": use, "dropped_keyframes": bad, "reference_keyframe": ref,
+        "used_keyframes": use,
+        "dropped_keyframes": bad,
+        "reference_keyframe": ref,
         "per_keyframe": info,
         "facial_uv_coverage_ratio": round(face_cov_ratio, 4),
         "mirror_filled_ratio": round(mirror_ratio, 4),
         "inpainted_ratio": round(float(hole[keyn].mean()) if keyn.any() else 0.0, 4),
         "landmarks_512_eyes_nose": lmk_512.round(2).tolist(),
-        "outputs": {k: f"stage3/{k}.png" for k in ("A0_512", "A0_filled_512", "coverage_512", "observed_mask_512",
-                                                     "A0_render", "A0_filled_render", "coverage_render",
-                                                     "uv_atlas", "uv_coverage")},
+        "outputs": {
+            k: f"stage3/{k}.png"
+            for k in (
+                "A0_512",
+                "A0_filled_512",
+                "coverage_512",
+                "observed_mask_512",
+                "A0_render",
+                "A0_filled_render",
+                "coverage_render",
+                "uv_atlas",
+                "uv_coverage",
+            )
+        },
         "peak_vram_mb": round(torch.cuda.max_memory_allocated() / 1e6, 1),
         "elapsed_s": round(time.perf_counter() - T0, 2),
     }

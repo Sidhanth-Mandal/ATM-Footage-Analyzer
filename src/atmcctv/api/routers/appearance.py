@@ -3,6 +3,7 @@
 Text queries are embedded with the SigLIP 2 text tower on the CPU in this process (loaded on first search);
 vectors and the BM25 description index live in Milvus.
 """
+
 from __future__ import annotations
 
 import time
@@ -18,8 +19,16 @@ from ...db.session import read_session, write_session
 from ...queue import enqueue
 from .. import schemas as S
 from ..deps import (
-    APIError, accessible_case_ids, case_or_404, clip_or_404, get_db, investigator, media_user, not_found,
-    track_or_404, viewer,
+    APIError,
+    accessible_case_ids,
+    case_or_404,
+    clip_or_404,
+    get_db,
+    investigator,
+    media_user,
+    not_found,
+    track_or_404,
+    viewer,
 )
 from .misc import _file
 
@@ -43,15 +52,37 @@ def _episode_of(eps: list[Episode], track_no: int) -> Episode | None:
 
 def _person(p: PersonProfile, tr: Track, clip: Clip, eps: list[Episode] | None = None) -> dict:
     e = _episode_of(eps or [], tr.track_no)
-    kfs = [S.KeyframeOut(index=i, pts=k["pts"], wall_time=_wall(clip, k["pts"]), tier=k.get("tier"),
-                         url=f"/media/person/{tr.id}/{i}",
-                         upper_url=f"/media/person/{tr.id}/{i}?upper=1" if k.get("upper_path") else None)
-           for i, k in enumerate(p.keyframes_json or [])]
-    return dict(track_id=tr.id, track_no=tr.track_no, clip_id=clip.id, clip_name=clip.orig_name, case_id=clip.case_id,
-                t_start=tr.t_start, t_end=tr.t_end, wall_start=_wall(clip, tr.t_start), status=p.status,
-                visibility=p.visibility, spectral=p.spectral, summary=p.summary, attrs=p.attrs_json or {},
-                flags=p.flags_json or [], keyframes=kfs, risk_level=e.risk_level if e else None,
-                risk_score=e.risk_score if e else None, episode_id=e.id if e else None)
+    kfs = [
+        S.KeyframeOut(
+            index=i,
+            pts=k["pts"],
+            wall_time=_wall(clip, k["pts"]),
+            tier=k.get("tier"),
+            url=f"/media/person/{tr.id}/{i}",
+            upper_url=f"/media/person/{tr.id}/{i}?upper=1" if k.get("upper_path") else None,
+        )
+        for i, k in enumerate(p.keyframes_json or [])
+    ]
+    return dict(
+        track_id=tr.id,
+        track_no=tr.track_no,
+        clip_id=clip.id,
+        clip_name=clip.orig_name,
+        case_id=clip.case_id,
+        t_start=tr.t_start,
+        t_end=tr.t_end,
+        wall_start=_wall(clip, tr.t_start),
+        status=p.status,
+        visibility=p.visibility,
+        spectral=p.spectral,
+        summary=p.summary,
+        attrs=p.attrs_json or {},
+        flags=p.flags_json or [],
+        keyframes=kfs,
+        risk_level=e.risk_level if e else None,
+        risk_score=e.risk_score if e else None,
+        episode_id=e.id if e else None,
+    )
 
 
 @router.get("/clips/{clip_id}/people", response_model=list[S.PersonOut])
@@ -79,18 +110,29 @@ def track_profile(track_id: int, u: User = Depends(viewer), s: Session = Depends
 @router.post("/clips/{clip_id}/describe", response_model=S.JobOut)
 def redescribe(clip_id: str, u: User = Depends(investigator)):
     from .. import serial
+
     with write_session() as s:
         c = clip_or_404(s, u, clip_id)
-        if not s.exec(select(PersonProfile).where(PersonProfile.clip_id == c.id)).first() and \
-                not s.exec(select(Episode).where(Episode.clip_id == c.id)).first():
+        if (
+            not s.exec(select(PersonProfile).where(PersonProfile.clip_id == c.id)).first()
+            and not s.exec(select(Episode).where(Episode.clip_id == c.id)).first()
+        ):
             raise APIError(409, "NOT_TRACKED", "run tracking first (no people or episodes for this clip)")
         j = enqueue(s, "describe", {"clip_id": c.id, "force": True}, case_id=c.case_id, user_id=u.id)
-        audit.append(s, "describe_requested", user_id=u.id, role=u.role, object_type="clip", object_id=c.id,
-                     details={"job_id": j.id})
+        audit.append(
+            s,
+            "describe_requested",
+            user_id=u.id,
+            role=u.role,
+            object_type="clip",
+            object_id=c.id,
+            details={"job_id": j.id},
+        )
         return serial.job(j)
 
 
 # ------------------------------------------------------------------ search
+
 
 @router.post("/appearance/search", response_model=S.AppearanceSearchOut)
 def appearance_search(body: S.AppearanceSearchIn, u: User = Depends(viewer)):
@@ -154,23 +196,42 @@ def appearance_search(body: S.AppearanceSearchIn, u: User = Depends(viewer)):
             d = _person(p, tr, c, eps_by_clip[c.id])
             if body.suspicious_only and not (p.flags_json or (d["risk_level"] in ("medium", "high", "critical"))):
                 continue
-            out.append(S.AppearanceHitOut(**d, score=round(score, 4), matched=why,
-                                          parts={k: (round(v, 3) if v is not None else None) for k, v in parts.items()}
-                                          | {"visual_cosine": round(raw_vis, 4) if raw_vis is not None else None}))
+            out.append(
+                S.AppearanceHitOut(
+                    **d,
+                    score=round(score, 4),
+                    matched=why,
+                    parts={k: (round(v, 3) if v is not None else None) for k, v in parts.items()}
+                    | {"visual_cosine": round(raw_vis, 4) if raw_vis is not None else None},
+                )
+            )
             if len(out) >= body.top_k:
                 break
     took = round((time.perf_counter() - t0) * 1000, 1)
     with write_session() as s:
-        audit.append(s, "appearance_search", user_id=u.id, role=u.role, object_type="case",
-                     object_id=body.case_id, details={"query": body.query, "hits": len(out), "searched": n,
-                                                      "top": [h.track_id for h in out[:10]]})
-    parsed = {"colours": [[c, k] for c, k in q.colour_constraints], "garments": [w for w, _ in q.garments],
-              "items": [w for w, _ in q.items], "features": q.features, "gender": q.gender, "age": q.age,
-              "concealment": q.concealment}
+        audit.append(
+            s,
+            "appearance_search",
+            user_id=u.id,
+            role=u.role,
+            object_type="case",
+            object_id=body.case_id,
+            details={"query": body.query, "hits": len(out), "searched": n, "top": [h.track_id for h in out[:10]]},
+        )
+    parsed = {
+        "colours": [[c, k] for c, k in q.colour_constraints],
+        "garments": [w for w, _ in q.garments],
+        "items": [w for w, _ in q.items],
+        "features": q.features,
+        "gender": q.gender,
+        "age": q.age,
+        "concealment": q.concealment,
+    }
     return S.AppearanceSearchOut(query=body.query, parsed=parsed, searched=n, hits=out, took_ms=took)
 
 
 # ------------------------------------------------------------------ episodes / alerts
+
 
 def _episode(s: Session, e: Episode, clip: Clip, with_people: bool = True) -> S.EpisodeOut:
     people = []
@@ -183,30 +244,59 @@ def _episode(s: Session, e: Episode, clip: Clip, with_people: bool = True) -> S.
             p = s.exec(select(PersonProfile).where(PersonProfile.track_id == tr.id)).first()
             if p:
                 people.append(S.PersonOut(**_person(p, tr, clip, [e])))
-    snaps = [{"index": i, "pts": x["pts"], "wall_time": _wall(clip, x["pts"]), "url": f"/media/scene/{e.id}/{i}"}
-             for i, x in enumerate(e.snapshots_json or [])]
-    return S.EpisodeOut(id=e.id, clip_id=clip.id, clip_name=clip.orig_name, case_id=clip.case_id, idx=e.idx,
-                        t_start=e.t_start, t_end=e.t_end, wall_start=_wall(clip, e.t_start), status=e.status,
-                        risk_score=e.risk_score, risk_level=e.risk_level, is_suspicious=e.is_suspicious,
-                        categories=[c for c in (e.categories_json or []) if c != "none"],
-                        transaction_behavior=e.transaction_behavior, reasoning=e.reasoning,
-                        telemetry={k: v for k, v in (e.telemetry_json or {}).items() if k != "tracks"},
-                        tamper=e.tamper_json or [], snapshots=snaps, people=people, review=e.review,
-                        reviewed_by=e.reviewed_by, reviewed_at=e.reviewed_at, note=e.note)
+    snaps = [
+        {"index": i, "pts": x["pts"], "wall_time": _wall(clip, x["pts"]), "url": f"/media/scene/{e.id}/{i}"}
+        for i, x in enumerate(e.snapshots_json or [])
+    ]
+    return S.EpisodeOut(
+        id=e.id,
+        clip_id=clip.id,
+        clip_name=clip.orig_name,
+        case_id=clip.case_id,
+        idx=e.idx,
+        t_start=e.t_start,
+        t_end=e.t_end,
+        wall_start=_wall(clip, e.t_start),
+        status=e.status,
+        risk_score=e.risk_score,
+        risk_level=e.risk_level,
+        is_suspicious=e.is_suspicious,
+        categories=[c for c in (e.categories_json or []) if c != "none"],
+        transaction_behavior=e.transaction_behavior,
+        reasoning=e.reasoning,
+        telemetry={k: v for k, v in (e.telemetry_json or {}).items() if k != "tracks"},
+        tamper=e.tamper_json or [],
+        snapshots=snaps,
+        people=people,
+        review=e.review,
+        reviewed_by=e.reviewed_by,
+        reviewed_at=e.reviewed_at,
+        note=e.note,
+    )
 
 
 @router.get("/clips/{clip_id}/episodes", response_model=list[S.EpisodeOut])
 def clip_episodes(clip_id: str, u: User = Depends(viewer), s: Session = Depends(get_db)):
     c = clip_or_404(s, u, clip_id)
-    return [_episode(s, e, c) for e in s.exec(select(Episode).where(Episode.clip_id == c.id).order_by(Episode.idx)).all()]
+    return [
+        _episode(s, e, c) for e in s.exec(select(Episode).where(Episode.clip_id == c.id).order_by(Episode.idx)).all()
+    ]
 
 
 @router.get("/cases/{case_id}/alerts", response_model=list[S.EpisodeOut])
-def case_alerts(case_id: str, min_score: int = Query(38, ge=0, le=100), include_dismissed: bool = False,
-                u: User = Depends(viewer), s: Session = Depends(get_db)):
+def case_alerts(
+    case_id: str,
+    min_score: int = Query(38, ge=0, le=100),
+    include_dismissed: bool = False,
+    u: User = Depends(viewer),
+    s: Session = Depends(get_db),
+):
     case_or_404(s, u, case_id)
-    q = select(Episode).where(Episode.case_id == case_id, Episode.risk_score >= min_score) \
+    q = (
+        select(Episode)
+        .where(Episode.case_id == case_id, Episode.risk_score >= min_score)
         .order_by(Episode.risk_score.desc(), Episode.id)
+    )
     out = []
     for e in s.exec(q).all():
         if e.review == "dismissed" and not include_dismissed:
@@ -224,17 +314,31 @@ def review_episode(episode_id: int, body: S.EpisodeReviewIn, u: User = Depends(i
         c = clip_or_404(s, u, e.clip_id)
         prev = e.review
         e.review, e.reviewed_by, e.reviewed_at, e.note = body.decision, u.id, now(), body.note
-        audit.append(s, f"alert_{body.decision}", user_id=u.id, role=u.role, object_type="episode", object_id=e.id,
-                     details={"clip_id": c.id, "risk_score": e.risk_score, "categories": e.categories_json,
-                              "previous": prev, "note": body.note})
+        audit.append(
+            s,
+            f"alert_{body.decision}",
+            user_id=u.id,
+            role=u.role,
+            object_type="episode",
+            object_id=e.id,
+            details={
+                "clip_id": c.id,
+                "risk_score": e.risk_score,
+                "categories": e.categories_json,
+                "previous": prev,
+                "note": body.note,
+            },
+        )
         return _episode(s, e, c)
 
 
 # ------------------------------------------------------------------ media
 
+
 @router.get("/media/person/{track_id}/{index}", tags=["media"])
-def media_person(track_id: int, index: int, upper: bool = False, u: User = Depends(media_user),
-                 s: Session = Depends(get_db)):
+def media_person(
+    track_id: int, index: int, upper: bool = False, u: User = Depends(media_user), s: Session = Depends(get_db)
+):
     tr, _ = track_or_404(s, u, track_id)
     p = s.exec(select(PersonProfile).where(PersonProfile.track_id == tr.id)).first()
     if not p or not (0 <= index < len(p.keyframes_json or [])):

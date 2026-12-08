@@ -7,6 +7,7 @@ coarse (persons.coarse_pass with capture) -> `write_captures` + `create_rows` ->
   4. episode audit per presence window (4 scene frames + telemetry + people seen), fused risk score
   5. Milvus appearance rows (vectors + BM25 text) and DB rows
 """
+
 from __future__ import annotations
 
 import logging
@@ -67,9 +68,18 @@ def write_captures(clip: Clip, tracks: list[PersonTrack], capture: dict, meta: d
                     _write(up, buf.tobytes())
                     up_rel = paths.rel(up)
             head = bool(c.kpts is not None and len(c.kpts) >= 5 and float(np.max(c.kpts[:5, 2])) >= 0.3)
-            out.append({"pts": round(c.pts, 3), "path": paths.rel(p), "sha256": sha, "upper_path": up_rel,
-                        "quality": round(c.q, 3), "tier": tier, "head_visible": head,
-                        "bbox": [round(float(v), 1) for v in c.bbox]})
+            out.append(
+                {
+                    "pts": round(c.pts, 3),
+                    "path": paths.rel(p),
+                    "sha256": sha,
+                    "upper_path": up_rel,
+                    "quality": round(c.q, 3),
+                    "tier": tier,
+                    "head_visible": head,
+                    "bbox": [round(float(v), 1) for v in c.bbox],
+                }
+            )
             tiers.append(tier)
         people[t.track_id] = {"keyframes": out, "visibility": max(tiers, key=lambda x: TIER_RANK[x])}
     eps = []
@@ -85,8 +95,16 @@ def write_captures(clip: Clip, tracks: list[PersonTrack], capture: dict, meta: d
         nos = [t.track_id for t in tracks if t.source == "person" and t.t_end >= a and t.t_start <= b]
         if not nos and not snaps:
             continue
-        eps.append({"idx": wi, "t_start": float(a), "t_end": float(b), "track_nos": nos, "snapshots": snaps,
-                    "tamper": [x for x in tamper if not (x["t_end"] < a or x["t_start"] > b)]})
+        eps.append(
+            {
+                "idx": wi,
+                "t_start": float(a),
+                "t_end": float(b),
+                "track_nos": nos,
+                "snapshots": snaps,
+                "tamper": [x for x in tamper if not (x["t_end"] < a or x["t_start"] > b)],
+            }
+        )
     return {"people": people, "episodes": eps}
 
 
@@ -107,16 +125,34 @@ def create_rows(s: Session, clip: Clip, rows_by_no: dict[int, Track], written: d
         tr = rows_by_no.get(no)
         if tr is None:
             continue
-        s.add(PersonProfile(track_id=tr.id, clip_id=clip.id, case_id=clip.case_id, keyframes_json=d["keyframes"],
-                            visibility=d["visibility"]))
+        s.add(
+            PersonProfile(
+                track_id=tr.id,
+                clip_id=clip.id,
+                case_id=clip.case_id,
+                keyframes_json=d["keyframes"],
+                visibility=d["visibility"],
+            )
+        )
         n += 1
     for e in written["episodes"]:
-        s.add(Episode(clip_id=clip.id, case_id=clip.case_id, idx=e["idx"], t_start=e["t_start"], t_end=e["t_end"],
-                      track_nos_json=e["track_nos"], snapshots_json=e["snapshots"], tamper_json=e["tamper"]))
+        s.add(
+            Episode(
+                clip_id=clip.id,
+                case_id=clip.case_id,
+                idx=e["idx"],
+                t_start=e["t_start"],
+                t_end=e["t_end"],
+                track_nos_json=e["track_nos"],
+                snapshots_json=e["snapshots"],
+                tamper_json=e["tamper"],
+            )
+        )
     return n
 
 
 # ------------------------------------------------------------------ describe job
+
 
 def _img(rel: str | None) -> np.ndarray | None:
     if not rel:
@@ -132,9 +168,14 @@ def _pick_two(kfs: list[dict]) -> list[int]:
     best = max(range(len(kfs)), key=lambda i: (TIER_RANK.get(kfs[i]["tier"], 0), kfs[i]["quality"]))
     if len(kfs) == 1:
         return [best]
-    other = max((i for i in range(len(kfs)) if i != best),
-                key=lambda i: (abs(kfs[i]["pts"] - kfs[best]["pts"]) > 1.0, TIER_RANK.get(kfs[i]["tier"], 0),
-                               abs(kfs[i]["pts"] - kfs[best]["pts"])))
+    other = max(
+        (i for i in range(len(kfs)) if i != best),
+        key=lambda i: (
+            abs(kfs[i]["pts"] - kfs[best]["pts"]) > 1.0,
+            TIER_RANK.get(kfs[i]["tier"], 0),
+            abs(kfs[i]["pts"] - kfs[best]["pts"]),
+        ),
+    )
     return [best, other]
 
 
@@ -150,10 +191,24 @@ def h_describe(payload: dict, ctx) -> dict:
         profs = s.exec(select(PersonProfile).where(PersonProfile.clip_id == clip.id)).all()
         eps = s.exec(select(Episode).where(Episode.clip_id == clip.id).order_by(Episode.idx)).all()
         no_of = {t.id: t.track_no for t in s.exec(select(Track).where(Track.clip_id == clip.id)).all()}
-        todo = [(p.id, p.track_id, no_of.get(p.track_id), list(p.keyframes_json or []), p.visibility)
-                for p in profs if force or p.status != "described" or not p.embedded]
-        ep_todo = [(e.id, e.idx, e.t_start, e.t_end, list(e.track_nos_json or []), list(e.snapshots_json or []),
-                    list(e.tamper_json or [])) for e in eps if force or e.status != "audited"]
+        todo = [
+            (p.id, p.track_id, no_of.get(p.track_id), list(p.keyframes_json or []), p.visibility)
+            for p in profs
+            if force or p.status != "described" or not p.embedded
+        ]
+        ep_todo = [
+            (
+                e.id,
+                e.idx,
+                e.t_start,
+                e.t_end,
+                list(e.track_nos_json or []),
+                list(e.snapshots_json or []),
+                list(e.tamper_json or []),
+            )
+            for e in eps
+            if force or e.status != "audited"
+        ]
         case_id, clip_id = clip.case_id, clip.id
     if not todo and not ep_todo:
         return {"people": 0, "episodes": 0}
@@ -162,6 +217,7 @@ def h_describe(payload: dict, ctx) -> dict:
     W, H = int(meta.get("width") or 0), int(meta.get("height") or 0)
     with ctx.write() as s:
         from ..db.models import Atm
+
         atm = s.get(Atm, clip.atm_id) if clip.atm_id else None
         rois = dict((atm.rois_json if atm else {}) or {})
         cam = atm.camera_type if atm and atm.camera_type in ("fascia", "lobby") else "fascia"
@@ -169,10 +225,12 @@ def h_describe(payload: dict, ctx) -> dict:
     # 1. images + spectral mode (night IR clips get no colour attributes)
     ctx.progress(0.02, "loading person crops")
     crops = {pid: [(_img(k["path"]), _img(k.get("upper_path"))) for k in kfs] for pid, _, _, kfs, _ in todo}
-    scene_imgs = {eid: [im for im in (_img(x["path"]) for x in snaps) if im is not None]
-                  for eid, _, _, _, _, snaps, _ in ep_todo}
-    sample = [im for v in scene_imgs.values() for im in v][:6] or \
-        [c[0][0] for c in crops.values() if c and c[0][0] is not None][:6]
+    scene_imgs = {
+        eid: [im for im in (_img(x["path"]) for x in snaps) if im is not None] for eid, _, _, _, _, snaps, _ in ep_todo
+    }
+    sample = [im for v in scene_imgs.values() for im in v][:6] or [
+        c[0][0] for c in crops.values() if c and c[0][0] is not None
+    ][:6]
     spectral = P.spectral_mode(sample)
 
     # 2. SigLIP 2 vectors
@@ -180,6 +238,7 @@ def h_describe(payload: dict, ctx) -> dict:
     if todo:
         ctx.progress(0.05, "appearance vectors (SigLIP 2)")
         from .siglip import mean_unit
+
         sig = ctx.registry.siglip()
         for pid, *_ in todo:
             full = [f for f, _ in crops[pid] if f is not None]
@@ -202,8 +261,9 @@ def h_describe(payload: dict, ctx) -> dict:
         ims = [crops[pid][i][0] for i in idx if crops[pid][i][0] is not None]
         if not ims:
             return None
-        return vlm.chat_json(V.CLOTHING_SYSTEM, P.clothing_request(ims, spectral, vis or "FULL_BODY"),
-                             V.CLOTHING_SCHEMA, max_tok)
+        return vlm.chat_json(
+            V.CLOTHING_SYSTEM, P.clothing_request(ims, spectral, vis or "FULL_BODY"), V.CLOTHING_SCHEMA, max_tok
+        )
 
     n_total = max(1, len(todo) + len(ep_todo))
     done = [0]
@@ -239,8 +299,16 @@ def h_describe(payload: dict, ctx) -> dict:
             if no is not None:
                 attrs_by_no[no] = a
             if pid in vecs:
-                rows.append({"id": tid, "case_id": case_id, "clip_id": clip_id, "full": vecs[pid][0],
-                             "upper": vecs[pid][1], "text": p.search_text})
+                rows.append(
+                    {
+                        "id": tid,
+                        "case_id": case_id,
+                        "clip_id": clip_id,
+                        "full": vecs[pid][0],
+                        "upper": vecs[pid][1],
+                        "text": p.search_text,
+                    }
+                )
                 p.embedded = True
         # people described earlier (not in todo) still count for the episode audit
         for p in s.exec(select(PersonProfile).where(PersonProfile.clip_id == clip_id)).all():
@@ -257,10 +325,17 @@ def h_describe(payload: dict, ctx) -> dict:
         ims = scene_imgs.get(eid) or []
         if not ims:
             return None
-        subj = [f"person #{n}: {P.summary_line(attrs_by_no[n]) or attrs_by_no[n].get('summary') or 'unknown'}"
-                for n in nos if n in attrs_by_no]
-        return vlm.chat_json(V.SUSPICION_SYSTEM, E.audit_request(ims, f"W{idx}", b - a, spectral, tels[eid], tamper,
-                                                                 subj), V.SUSPICION_SCHEMA, 300)
+        subj = [
+            f"person #{n}: {P.summary_line(attrs_by_no[n]) or attrs_by_no[n].get('summary') or 'unknown'}"
+            for n in nos
+            if n in attrs_by_no
+        ]
+        return vlm.chat_json(
+            V.SUSPICION_SYSTEM,
+            E.audit_request(ims, f"W{idx}", b - a, spectral, tels[eid], tamper, subj),
+            V.SUSPICION_SCHEMA,
+            300,
+        )
 
     e_res = vlm.map_parallel(audit, ep_todo, tick)
     n_susp = 0
@@ -272,13 +347,32 @@ def h_describe(payload: dict, ctx) -> dict:
             au = E.normalise_audit(raw)
             fused = E.fuse(a, b, tels[eid], [{"track_no": n, "attrs": attrs_by_no.get(n)} for n in nos], tamper, au)
             e.telemetry_json, e.audit_json = tels[eid], au
-            e.risk_score, e.risk_level, e.is_suspicious = fused["risk_score"], fused["risk_level"], \
-                fused["is_suspicious"]
+            e.risk_score, e.risk_level, e.is_suspicious = (
+                fused["risk_score"],
+                fused["risk_level"],
+                fused["is_suspicious"],
+            )
             e.categories_json, e.transaction_behavior = fused["categories"], fused["transaction_behavior"]
             e.reasoning, e.status = fused["reasoning"], ("audited" if au else "failed")
             n_susp += int(e.is_suspicious)
-        ctx.audit(s, "appearance_described", "clip", clip_id,
-                  {"people": len(todo), "embedded": len(rows), "episodes": len(ep_todo), "suspicious": n_susp,
-                   "spectral": spectral, "vlm": vlm.cfg.model})
-    return {"people": len(todo), "embedded": len(rows), "episodes": len(ep_todo), "suspicious_episodes": n_susp,
-            "spectral": spectral}
+        ctx.audit(
+            s,
+            "appearance_described",
+            "clip",
+            clip_id,
+            {
+                "people": len(todo),
+                "embedded": len(rows),
+                "episodes": len(ep_todo),
+                "suspicious": n_susp,
+                "spectral": spectral,
+                "vlm": vlm.cfg.model,
+            },
+        )
+    return {
+        "people": len(todo),
+        "embedded": len(rows),
+        "episodes": len(ep_todo),
+        "suspicious_episodes": n_susp,
+        "spectral": spectral,
+    }

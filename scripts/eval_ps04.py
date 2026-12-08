@@ -8,6 +8,7 @@ Per clip:
   locate     RRN -> EJ -> video second of the EJ events vs where they truly are in the video (s)
 Writes <root>/eval_time.json.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,8 +51,15 @@ def main() -> None:
             start_bank = datetime.fromisoformat(row["video_start_bank_time"])
             start_cam = datetime.fromisoformat(row["video_start_camera_clock"])
             true_off = float(row["camera_offset_sec"])
-            r = {"clip": row["clip_id"], "file": rel, "atm": atm, "role": row["role"], "difficulty": row["difficulty"],
-                 "clock_method": cm.method if cm else None, "true_offset": true_off}
+            r = {
+                "clip": row["clip_id"],
+                "file": rel,
+                "atm": atm,
+                "role": row["role"],
+                "difficulty": row["difficulty"],
+                "clock_method": cm.method if cm else None,
+                "true_offset": true_off,
+            }
             if not cm or not cm.segments:
                 r["error"] = "no clock"
                 results.append(r)
@@ -78,15 +86,19 @@ def main() -> None:
                             continue
                         loc = locate(tgt, cm, off, duration_s=res.duration_s)
                         true_t = (tgt.anchor - start_bank).total_seconds()
-                        if fi == 1 and "_raw" in rel:     # raw stream runs at its own clock; same timeline
+                        if fi == 1 and "_raw" in rel:  # raw stream runs at its own clock; same timeline
                             pass
-                        r[f"locate_{name}_err_s"] = (round(loc.t_anchor - true_t, 2) if loc.t_anchor is not None
-                                                     else "outside clip")
+                        r[f"locate_{name}_err_s"] = (
+                            round(loc.t_anchor - true_t, 2) if loc.t_anchor is not None else "outside clip"
+                        )
                     if tgt.t_notes_taken:
                         true_cash = (tgt.t_notes_taken - start_bank).total_seconds()
                         r["true_cash_s"] = round(true_cash, 1)
-                        r["nearest_detected_cash_err_s"] = (round(min(r["video_cash"], key=lambda c: abs(c - true_cash))
-                                                                  - true_cash, 1) if r["video_cash"] else None)
+                        r["nearest_detected_cash_err_s"] = (
+                            round(min(r["video_cash"], key=lambda c: abs(c - true_cash)) - true_cash, 1)
+                            if r["video_cash"]
+                            else None
+                        )
             r["timings"] = res.timings
             results.append(r)
             print(json.dumps(r), flush=True)
@@ -94,8 +106,10 @@ def main() -> None:
     ok = [r for r in results if "offset_err_s" in r and r["offset_err_s"] is not None]
     if ok:
         within = sum(abs(r["offset_err_s"]) <= 3 for r in ok)
-        print(f"\noffset within 3 s: {within}/{len(ok)}; clock |err| median "
-              f"{sorted(abs(r['clock_err_s']) for r in ok)[len(ok) // 2]:.2f} s")
+        print(
+            f"\noffset within 3 s: {within}/{len(ok)}; clock |err| median "
+            f"{sorted(abs(r['clock_err_s']) for r in ok)[len(ok) // 2]:.2f} s"
+        )
 
 
 if __name__ == "__main__":

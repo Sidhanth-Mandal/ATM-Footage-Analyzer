@@ -3,6 +3,7 @@
 Columns: Txn Date, Value Date, Description, Ref No./Cheque No., Debit, Credit, Balance.
 ATM withdrawals look like `ATM WDL/JPR0317/VAISHALI NAGAR JAIPUR/STAN 018822`; the Ref No. is the RRN.
 """
+
 from __future__ import annotations
 
 import csv
@@ -12,8 +13,11 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-_ATM_WDL = re.compile(r"ATM\s*(?:WDL|CASH|WITHDRAWAL)\s*/\s*(?P<atm>[A-Z0-9]+)\s*/\s*(?P<loc>[^/]*?)\s*"
-                      r"(?:/\s*STAN\s*(?P<stan>\d+))?\s*$", re.I)
+_ATM_WDL = re.compile(
+    r"ATM\s*(?:WDL|CASH|WITHDRAWAL)\s*/\s*(?P<atm>[A-Z0-9]+)\s*/\s*(?P<loc>[^/]*?)\s*"
+    r"(?:/\s*STAN\s*(?P<stan>\d+))?\s*$",
+    re.I,
+)
 
 
 @dataclass
@@ -49,8 +53,16 @@ def _num(v: str | None) -> float | None:
 
 def _time(v: str) -> datetime | None:
     v = (v or "").strip()
-    for fmt in ("%d-%m-%Y %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%d-%m-%Y %H:%M", "%d/%m/%Y %H:%M",
-                "%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d"):
+    for fmt in (
+        "%d-%m-%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%d-%m-%Y %H:%M",
+        "%d/%m/%Y %H:%M",
+        "%d-%m-%Y",
+        "%d/%m/%Y",
+        "%Y-%m-%d",
+    ):
         try:
             return datetime.strptime(v, fmt)
         except ValueError:
@@ -66,9 +78,20 @@ def parse_statement(text: str) -> list[StatementLine]:
         desc = r.get("description", "")
         ref = r.get("ref no./cheque no.") or r.get("ref no") or r.get("reference") or ""
         m = _ATM_WDL.search(desc)
-        out.append(StatementLine(_time(r.get("txn date", "")), desc, ref, _num(r.get("debit")), _num(r.get("credit")),
-                                 _num(r.get("balance")), bool(m), m["atm"].upper() if m else None,
-                                 m["loc"].strip() if m else None, m["stan"] if m else None))
+        out.append(
+            StatementLine(
+                _time(r.get("txn date", "")),
+                desc,
+                ref,
+                _num(r.get("debit")),
+                _num(r.get("credit")),
+                _num(r.get("balance")),
+                bool(m),
+                m["atm"].upper() if m else None,
+                m["loc"].strip() if m else None,
+                m["stan"] if m else None,
+            )
+        )
     return out
 
 

@@ -22,17 +22,27 @@ def login(body: S.LoginIn, request: Request):
     with write_session() as s:
         u = s.exec(select(User).where(User.username == body.username)).first()
         if u and u.locked_until and u.locked_until > now():
-            audit.append(s, "login_locked", user_id=u.id, role=u.role, object_type="user", object_id=u.id,
-                         details={"ip": ip})
-            raise_after = APIError(423, "LOCKED", f"too many failed attempts; try again after {LOCKOUT_MINUTES} minutes")
+            audit.append(
+                s, "login_locked", user_id=u.id, role=u.role, object_type="user", object_id=u.id, details={"ip": ip}
+            )
+            raise_after = APIError(
+                423, "LOCKED", f"too many failed attempts; try again after {LOCKOUT_MINUTES} minutes"
+            )
         elif not u or not u.is_active or not verify_password(body.password, u.password_hash):
             if u:
                 u.failed_logins += 1
                 if u.failed_logins >= LOCKOUT_FAILURES:
                     u.locked_until = now() + timedelta(minutes=LOCKOUT_MINUTES)
                     u.failed_logins = 0
-            audit.append(s, "login_failed", user_id=u.id if u else None, role=u.role if u else None,
-                         object_type="user", object_id=u.id if u else None, details={"username": body.username, "ip": ip})
+            audit.append(
+                s,
+                "login_failed",
+                user_id=u.id if u else None,
+                role=u.role if u else None,
+                object_type="user",
+                object_id=u.id if u else None,
+                details={"username": body.username, "ip": ip},
+            )
             raise_after = APIError(401, "BAD_CREDENTIALS", "invalid username or password")
         else:
             u.failed_logins, u.locked_until = 0, None
@@ -53,8 +63,15 @@ def signup(body: S.SignupIn, request: Request):
         s.add(nu)
         s.flush()
         token, exp = create_token(nu.id, nu.role)
-        audit.append(s, "signup", user_id=nu.id, role=nu.role, object_type="user", object_id=nu.id,
-                     details={"username": nu.username, "role": nu.role, "ip": ip})
+        audit.append(
+            s,
+            "signup",
+            user_id=nu.id,
+            role=nu.role,
+            object_type="user",
+            object_id=nu.id,
+            details={"username": nu.username, "role": nu.role, "ip": ip},
+        )
         return S.TokenOut(access_token=token, role=nu.role, expires_at=exp, username=nu.username, user_id=nu.id)
 
 
@@ -72,8 +89,15 @@ def update_preferences(body: S.LanguagePatch, u: User = Depends(current_user)):
             s.add(pref)
         else:
             pref.language = body.language
-        audit.append(s, "preferences_updated", user_id=u.id, role=u.role, object_type="user", object_id=u.id,
-                     details={"language": body.language})
+        audit.append(
+            s,
+            "preferences_updated",
+            user_id=u.id,
+            role=u.role,
+            object_type="user",
+            object_id=u.id,
+            details={"language": body.language},
+        )
         return serial.user(u, s)
 
 
@@ -86,8 +110,9 @@ def change_own_password(body: S.PasswordChangeIn, u: User = Depends(admin)):
             raise APIError(401, "BAD_CREDENTIALS", "current password is incorrect")
         target.password_hash = hash_password(body.new_password)
         target.failed_logins, target.locked_until = 0, None
-        audit.append(s, "password_changed", user_id=u.id, role=u.role, object_type="user", object_id=u.id,
-                     details={"self": True})
+        audit.append(
+            s, "password_changed", user_id=u.id, role=u.role, object_type="user", object_id=u.id, details={"self": True}
+        )
         return serial.user(target, s)
 
 
@@ -98,8 +123,9 @@ def create_password_reset_request(body: S.PasswordResetRequestIn, u: User = Depe
         raise APIError(400, "ADMIN_DIRECT_RESET", "admins can change their password directly in settings")
     with write_session() as s:
         existing = s.exec(
-            select(PasswordResetRequest)
-            .where(PasswordResetRequest.user_id == u.id, PasswordResetRequest.status == "pending")
+            select(PasswordResetRequest).where(
+                PasswordResetRequest.user_id == u.id, PasswordResetRequest.status == "pending"
+            )
         ).first()
         if existing:
             raise APIError(409, "PENDING_EXISTS", "you already have a pending password reset request")
@@ -111,9 +137,15 @@ def create_password_reset_request(body: S.PasswordResetRequestIn, u: User = Depe
         )
         s.add(req)
         s.flush()
-        audit.append(s, "password_reset_requested", user_id=u.id, role=u.role,
-                     object_type="password_reset_request", object_id=req.id,
-                     details={"reason": req.reason})
+        audit.append(
+            s,
+            "password_reset_requested",
+            user_id=u.id,
+            role=u.role,
+            object_type="password_reset_request",
+            object_id=req.id,
+            details={"reason": req.reason},
+        )
         return serial.password_reset_request(s, req)
 
 
@@ -138,7 +170,9 @@ def list_password_reset_requests(status: str | None = None, u: User = Depends(ad
     return [serial.password_reset_request(s, r) for r in rows]
 
 
-@router.post("/admin/password-reset-requests/{req_id}/approve", response_model=S.PasswordResetRequestOut, tags=["users"])
+@router.post(
+    "/admin/password-reset-requests/{req_id}/approve", response_model=S.PasswordResetRequestOut, tags=["users"]
+)
 def approve_password_reset_request(req_id: int, body: S.PasswordResetReviewIn | None = None, u: User = Depends(admin)):
     note = (body.admin_note.strip() if body else "") or None
     with write_session() as s:
@@ -156,9 +190,15 @@ def approve_password_reset_request(req_id: int, body: S.PasswordResetReviewIn | 
         req.reviewed_by = u.id
         req.reviewed_at = now()
         req.admin_note = note
-        audit.append(s, "password_reset_approved", user_id=u.id, role=u.role,
-                     object_type="password_reset_request", object_id=req.id,
-                     details={"target_user_id": target.id, "target_username": target.username, "admin_note": note})
+        audit.append(
+            s,
+            "password_reset_approved",
+            user_id=u.id,
+            role=u.role,
+            object_type="password_reset_request",
+            object_id=req.id,
+            details={"target_user_id": target.id, "target_username": target.username, "admin_note": note},
+        )
         return serial.password_reset_request(s, req)
 
 
@@ -175,9 +215,15 @@ def reject_password_reset_request(req_id: int, body: S.PasswordResetReviewIn | N
         req.reviewed_by = u.id
         req.reviewed_at = now()
         req.admin_note = note
-        audit.append(s, "password_reset_rejected", user_id=u.id, role=u.role,
-                     object_type="password_reset_request", object_id=req.id,
-                     details={"target_user_id": req.user_id, "admin_note": note})
+        audit.append(
+            s,
+            "password_reset_rejected",
+            user_id=u.id,
+            role=u.role,
+            object_type="password_reset_request",
+            object_id=req.id,
+            details={"target_user_id": req.user_id, "admin_note": note},
+        )
         return serial.password_reset_request(s, req)
 
 
@@ -207,8 +253,15 @@ def create_user(body: S.UserIn, u: User = Depends(admin)):
         nu = User(username=body.username, password_hash=hash_password(body.password), role=body.role)
         s.add(nu)
         s.flush()
-        audit.append(s, "user_created", user_id=u.id, role=u.role, object_type="user", object_id=nu.id,
-                     details={"username": nu.username, "role": nu.role})
+        audit.append(
+            s,
+            "user_created",
+            user_id=u.id,
+            role=u.role,
+            object_type="user",
+            object_id=nu.id,
+            details={"username": nu.username, "role": nu.role},
+        )
         return serial.user(nu)
 
 

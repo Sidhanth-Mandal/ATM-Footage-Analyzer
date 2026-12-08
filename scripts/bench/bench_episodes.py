@@ -2,6 +2,7 @@
 
 Usage: python scripts/bench/bench_episodes.py <video> [<video> ...]
 """
+
 from __future__ import annotations
 
 import sys
@@ -28,9 +29,11 @@ def main(videos: list[str]) -> None:
     from atm_forensics.config import PipelineConfig
     from atm_forensics.episodes import PersonDetector, extract_people_episodes
     from atm_forensics.ingest import probe_video
+
     det = PersonDetector(backend="yolo26_pose", conf_thresh=0.42, device="cuda")
     # warm both models
     import numpy as np
+
     reg.person_pose().predict(np.zeros((480, 640, 3), np.uint8), verbose=False, device=reg.device)
     det.detect_persons(np.zeros((480, 640, 3), np.uint8))
     for v in videos:
@@ -49,9 +52,13 @@ def main(videos: list[str]) -> None:
         cov_t = sum(b - a for a, b in tm)
         ov = overlap(cur, tm)
         print(f"\n== {p.name}  dur={dur:.0f}s")
-        print(f"  current : {t_cur:6.1f}s ({dur / max(t_cur, 1e-6):5.1f}x RT)  {len(cur)} windows, {cov_c:.0f}s covered")
-        print(f"  teammate: {t_tm:6.1f}s ({dur / max(t_tm, 1e-6):5.1f}x RT)  {len(tm)} episodes, {cov_t:.0f}s covered, "
-              f"tamper={len(res.tamper_events)}")
+        print(
+            f"  current : {t_cur:6.1f}s ({dur / max(t_cur, 1e-6):5.1f}x RT)  {len(cur)} windows, {cov_c:.0f}s covered"
+        )
+        print(
+            f"  teammate: {t_tm:6.1f}s ({dur / max(t_tm, 1e-6):5.1f}x RT)  {len(tm)} episodes, {cov_t:.0f}s covered, "
+            f"tamper={len(res.tamper_events)}"
+        )
         print(f"  overlap {ov:.0f}s | cur-only {cov_c - ov:.0f}s | tm-only {cov_t - ov:.0f}s")
         print(f"  cur: {[(round(a, 1), round(b, 1)) for a, b in cur]}")
         print(f"  tm : {[(round(a, 1), round(b, 1)) for a, b in tm]}")

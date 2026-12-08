@@ -4,6 +4,7 @@ Owns every model (loaded once), runs one job at a time, claims jobs with
 BEGIN IMMEDIATE, writes heartbeat/progress at most every 0.5 s and honours
 cancellation between frames.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,13 +33,16 @@ _stop = False
 
 def claim() -> Job | None:
     with write_session() as s:
-        row = s.exec(text(
-            "SELECT id FROM job WHERE status='queued' AND (depends_on IS NULL OR depends_on IN "
-            "(SELECT id FROM job WHERE status='done')) "
-            # interactive steps (an investigator is waiting) before batch gallery indexing
-            # appearance descriptions last, so consecutive describe jobs share one llama-server start
-            "ORDER BY CASE type WHEN 'describe' THEN 3 WHEN 'index' THEN 2 WHEN 'behaviour' THEN 1 ELSE 0 END, "
-            "created_at, id LIMIT 1")).first()
+        row = s.exec(
+            text(
+                "SELECT id FROM job WHERE status='queued' AND (depends_on IS NULL OR depends_on IN "
+                "(SELECT id FROM job WHERE status='done')) "
+                # interactive steps (an investigator is waiting) before batch gallery indexing
+                # appearance descriptions last, so consecutive describe jobs share one llama-server start
+                "ORDER BY CASE type WHEN 'describe' THEN 3 WHEN 'index' THEN 2 WHEN 'behaviour' THEN 1 ELSE 0 END, "
+                "created_at, id LIMIT 1"
+            )
+        ).first()
         if not row:
             return None
         j = s.get(Job, row[0])
@@ -80,8 +84,13 @@ def check_index() -> None:
         f2t = {f.id: f.track_id for f in rows}
         tmpls = {t.track_id: np.frombuffer(t.vector, np.float32) for t in s.exec(select(Template)).all()}
     if not idx.consistent(len(faces), len(tmpls)):
-        log.warning("Milvus face index inconsistent with DB (%d/%d vs %d/%d); rebuilding",
-                    idx.faces.ntotal, idx.templates.ntotal, len(faces), len(tmpls))
+        log.warning(
+            "Milvus face index inconsistent with DB (%d/%d vs %d/%d); rebuilding",
+            idx.faces.ntotal,
+            idx.templates.ntotal,
+            len(faces),
+            len(tmpls),
+        )
         idx.rebuild(faces, tmpls, f2t)
 
 
@@ -93,6 +102,7 @@ class Runner:
     def registry(self):
         if self._registry is None:
             from .core.registry import ModelRegistry
+
             self._registry = ModelRegistry(self.cfg)
         return self._registry
 
@@ -120,6 +130,7 @@ class Runner:
         handler = HANDLERS.get(job.type)
         if job.type in GPU_JOBS and job.type != "describe":
             from .vlm import stop_vlm
+
             if stop_vlm():  # llama-server holds ~4-5 GB of VRAM; give it back to the vision models
                 log.info("stopped llama-server before %s job", job.type)
         t0 = time.monotonic()
@@ -143,8 +154,9 @@ class Runner:
                 j.status, j.finished_at, j.message = "cancelled", now(), "cancelled by user"
                 if j.type in ("reconstruct", "video_face_search"):
                     _mark_object_failed(s, j, "cancelled by user")
-                audit.append(s, "job_cancelled", user_id=j.created_by, role="system/worker", object_type="job",
-                             object_id=job_id)
+                audit.append(
+                    s, "job_cancelled", user_id=j.created_by, role="system/worker", object_type="job", object_id=job_id
+                )
         except Exception as e:  # noqa: BLE001
             log.error("job %s %s failed:\n%s", job_id, job.type, traceback.format_exc())
             msg = str(e) if isinstance(e, JobError) else f"{type(e).__name__}: {e}"
@@ -152,33 +164,51 @@ class Runner:
                 j = s.get(Job, job_id)
                 j.status, j.finished_at, j.message = "failed", now(), msg[:500]
                 _mark_object_failed(s, j, msg)
-                audit.append(s, "job_failed", user_id=j.created_by, role="system/worker", object_type="job",
-                             object_id=job_id, details={"type": j.type, "message": msg[:300]})
+                audit.append(
+                    s,
+                    "job_failed",
+                    user_id=j.created_by,
+                    role="system/worker",
+                    object_type="job",
+                    object_id=job_id,
+                    details={"type": j.type, "message": msg[:300]},
+                )
 
 
 def _mark_object_failed(s: Session, j: Job, msg: str) -> None:
     from .db.models import Clip, Export
+
     p = j.payload_json or {}
     if j.type in ("ingest", "coarse", "index") and p.get("clip_id"):
         c = s.get(Clip, p["clip_id"])
         if c:
             c.status = "failed"
-            c.error_json = c.error_json or {"code": "JOB_FAILED", "message": msg[:300], "vendor": None,
-                                            "instructions": [f"The {j.type} step failed. Check the worker log."]}
+            c.error_json = c.error_json or {
+                "code": "JOB_FAILED",
+                "message": msg[:300],
+                "vendor": None,
+                "instructions": [f"The {j.type} step failed. Check the worker log."],
+            }
     if j.type == "export" and p.get("export_id"):
         e = s.get(Export, p["export_id"])
         if e:
             e.status = "failed"
     if j.type == "reconstruct" and p.get("reconstruction_id"):
         from .db.models import Reconstruction
+
         r = s.get(Reconstruction, p["reconstruction_id"])
         if r:
             r.status, r.error, r.finished_at = "failed", msg[:500], now()
     if j.type == "video_face_search" and p.get("search_id"):
         from .db.models import VideoFaceSearch
+
         vfs = s.get(VideoFaceSearch, p["search_id"])
         if vfs:
-            vfs.status, vfs.error, vfs.finished_at = ("cancelled" if j.status == "cancelled" else "failed"), msg[:500], now()
+            vfs.status, vfs.error, vfs.finished_at = (
+                ("cancelled" if j.status == "cancelled" else "failed"),
+                msg[:500],
+                now(),
+            )
 
 
 def _sigterm(*_):
@@ -191,11 +221,14 @@ def main(argv=None) -> None:
     ap.add_argument("--once", action="store_true", help="run queued jobs until the queue is empty, then exit")
     ap.add_argument("--no-warmup", action="store_true")
     args = ap.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-                        handlers=[logging.StreamHandler(sys.stdout),
-                                  logging.FileHandler(data_dir() / "worker.log", encoding="utf-8")]
-                        if data_dir().exists() else [logging.StreamHandler(sys.stdout)])
-    logging.getLogger("httpx").setLevel(logging.WARNING)   # one line per VLM request otherwise
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[logging.StreamHandler(sys.stdout), logging.FileHandler(data_dir() / "worker.log", encoding="utf-8")]
+        if data_dir().exists()
+        else [logging.StreamHandler(sys.stdout)],
+    )
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per VLM request otherwise
     cfg = get_config()
     init_db()
     n = requeue_stale()
@@ -224,6 +257,7 @@ def main(argv=None) -> None:
                     break
                 if time.monotonic() - last_job > vlm_idle_s:
                     from .vlm import stop_vlm
+
                     if stop_vlm():
                         log.info("stopped idle llama-server")
                 time.sleep(min(1.0, 0.2 + idle))

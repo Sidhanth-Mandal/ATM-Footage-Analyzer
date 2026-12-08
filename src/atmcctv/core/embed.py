@@ -2,6 +2,7 @@
 
 Enhanced or non-searchable faces are never embedded.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -11,8 +12,9 @@ class NotEmbeddable(ValueError):
     pass
 
 
-def embed(registry, aligned: list[np.ndarray], *, enhanced: list[bool], searchable: list[bool],
-          batch: int = 32) -> np.ndarray:
+def embed(
+    registry, aligned: list[np.ndarray], *, enhanced: list[bool], searchable: list[bool], batch: int = 32
+) -> np.ndarray:
     if len(aligned) != len(enhanced) or len(aligned) != len(searchable):
         raise ValueError("aligned/enhanced/searchable length mismatch")
     if any(enhanced):

@@ -1,7 +1,8 @@
 """Developer harness: run reconstruction stages for one DB track without the worker/job queue.
 
-    python scripts/recon_dev.py <track_id> [--stage 1|3|4|5|all] [--out data/tmp/recon_dev/<track_id>]
+python scripts/recon_dev.py <track_id> [--stage 1|3|4|5|all] [--out data/tmp/recon_dev/<track_id>]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,6 +45,7 @@ def main() -> None:
         tracks, _ = _track_objs(clip)
         pt = next(t for t in tracks if t.track_id == tr.track_no)
         from atmcctv.recon.keyframes import extract
+
         with _clip_src(clip) as src:
             extract(src, pt, reg, cfg, wd, prog)
     if "3" in stages:

@@ -6,6 +6,7 @@ Usage:
   .venv\\Scripts\\python.exe scripts\\match_face.py path\\to\\face.jpg --mode faces --min-score 0.25
   .venv\\Scripts\\python.exe scripts\\match_face.py path\\to\\aligned.png --already-aligned --no-show
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,8 +51,9 @@ def _load_font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def _detect_and_align(img: np.ndarray, reg, face_index: int | None, already_aligned: bool
-                      ) -> tuple[np.ndarray, np.ndarray, int]:
+def _detect_and_align(
+    img: np.ndarray, reg, face_index: int | None, already_aligned: bool
+) -> tuple[np.ndarray, np.ndarray, int]:
     """Return (query_crop_bgr, aligned_112_bgr, n_faces_detected)."""
     h, w = img.shape[:2]
     if already_aligned:
@@ -103,8 +105,9 @@ def _resolve_case_filter(s, case_arg: str | None) -> str | None:
     raise SystemExit(f"Error: case '{case_arg}' not found by id or ref_no.")
 
 
-def _search_tracks(idx: FaceIndex, q: np.ndarray, bands: dict, top_k: int, min_score: float | None,
-                   case_id_filter: str | None) -> list[dict]:
+def _search_tracks(
+    idx: FaceIndex, q: np.ndarray, bands: dict, top_k: int, min_score: float | None, case_id_filter: str | None
+) -> list[dict]:
     with read_session() as s:
         case_filter = _resolve_case_filter(s, case_id_filter)
         face_rows = s.exec(select(FaceRow).where(FaceRow.embedding.is_not(None))).all()
@@ -134,28 +137,30 @@ def _search_tracks(idx: FaceIndex, q: np.ndarray, bands: dict, top_k: int, min_s
             if not top_faces:
                 continue
             primary = top_faces[0]
-            results.append({
-                "rank": 0,
-                "score": score,
-                "band": band_of(score, bands) or "below",
-                "template_sim": r.get("template_sim"),
-                "top3_mean": r.get("top3_mean"),
-                "track_id": tid,
-                "track_no": tr.track_no,
-                "case_id": clip.case_id,
-                "case_ref": case.ref_no if case else "",
-                "clip_id": clip.id,
-                "clip_name": clip.orig_name,
-                "face_id": primary.id,
-                "grade": primary.grade,
-                "total": round(float(primary.total), 2),
-                "pts": round(float(primary.pts), 2),
-                "wall_time": primary.wall_time,
-                "crop_path": str(paths.absp(primary.crop_path)) if primary.crop_path else None,
-                "aligned_path": str(paths.absp(primary.aligned_path)) if primary.aligned_path else None,
-                "frame_path": str(paths.absp(primary.frame_path)) if primary.frame_path else None,
-                "top_face_ids": [f.id for f in top_faces],
-            })
+            results.append(
+                {
+                    "rank": 0,
+                    "score": score,
+                    "band": band_of(score, bands) or "below",
+                    "template_sim": r.get("template_sim"),
+                    "top3_mean": r.get("top3_mean"),
+                    "track_id": tid,
+                    "track_no": tr.track_no,
+                    "case_id": clip.case_id,
+                    "case_ref": case.ref_no if case else "",
+                    "clip_id": clip.id,
+                    "clip_name": clip.orig_name,
+                    "face_id": primary.id,
+                    "grade": primary.grade,
+                    "total": round(float(primary.total), 2),
+                    "pts": round(float(primary.pts), 2),
+                    "wall_time": primary.wall_time,
+                    "crop_path": str(paths.absp(primary.crop_path)) if primary.crop_path else None,
+                    "aligned_path": str(paths.absp(primary.aligned_path)) if primary.aligned_path else None,
+                    "frame_path": str(paths.absp(primary.frame_path)) if primary.frame_path else None,
+                    "top_face_ids": [f.id for f in top_faces],
+                }
+            )
             if len(results) >= top_k:
                 break
 
@@ -164,8 +169,9 @@ def _search_tracks(idx: FaceIndex, q: np.ndarray, bands: dict, top_k: int, min_s
         return results
 
 
-def _search_faces(idx: FaceIndex, q: np.ndarray, bands: dict, top_k: int, min_score: float | None,
-                  case_id_filter: str | None) -> list[dict]:
+def _search_faces(
+    idx: FaceIndex, q: np.ndarray, bands: dict, top_k: int, min_score: float | None, case_id_filter: str | None
+) -> list[dict]:
     n_f = idx.faces.ntotal
     if not n_f:
         return []
@@ -197,28 +203,30 @@ def _search_faces(idx: FaceIndex, q: np.ndarray, bands: dict, top_k: int, min_sc
             if case_filter and clip.case_id != case_filter:
                 continue
             case = s.get(Case, clip.case_id)
-            results.append({
-                "rank": 0,
-                "score": score,
-                "band": band_of(score, bands) or "below",
-                "template_sim": None,
-                "top3_mean": None,
-                "track_id": tr.id,
-                "track_no": tr.track_no,
-                "case_id": clip.case_id,
-                "case_ref": case.ref_no if case else "",
-                "clip_id": clip.id,
-                "clip_name": clip.orig_name,
-                "face_id": f.id,
-                "grade": f.grade,
-                "total": round(float(f.total), 2),
-                "pts": round(float(f.pts), 2),
-                "wall_time": f.wall_time,
-                "crop_path": str(paths.absp(f.crop_path)) if f.crop_path else None,
-                "aligned_path": str(paths.absp(f.aligned_path)) if f.aligned_path else None,
-                "frame_path": str(paths.absp(f.frame_path)) if f.frame_path else None,
-                "top_face_ids": [f.id],
-            })
+            results.append(
+                {
+                    "rank": 0,
+                    "score": score,
+                    "band": band_of(score, bands) or "below",
+                    "template_sim": None,
+                    "top3_mean": None,
+                    "track_id": tr.id,
+                    "track_no": tr.track_no,
+                    "case_id": clip.case_id,
+                    "case_ref": case.ref_no if case else "",
+                    "clip_id": clip.id,
+                    "clip_name": clip.orig_name,
+                    "face_id": f.id,
+                    "grade": f.grade,
+                    "total": round(float(f.total), 2),
+                    "pts": round(float(f.pts), 2),
+                    "wall_time": f.wall_time,
+                    "crop_path": str(paths.absp(f.crop_path)) if f.crop_path else None,
+                    "aligned_path": str(paths.absp(f.aligned_path)) if f.aligned_path else None,
+                    "frame_path": str(paths.absp(f.frame_path)) if f.frame_path else None,
+                    "top_face_ids": [f.id],
+                }
+            )
             if len(results) >= top_k:
                 break
 
@@ -250,9 +258,17 @@ def _truncate(text: str, max_chars: int) -> str:
     return text if len(text) <= max_chars else text[: max_chars - 3] + "..."
 
 
-def _build_montage(query_crop: np.ndarray, query_aligned: np.ndarray, query_label: str,
-                   matches: list[dict], mode: str, n_faces_idx: int, n_tmpl_idx: int,
-                   bands: dict, out_path: Path) -> Path:
+def _build_montage(
+    query_crop: np.ndarray,
+    query_aligned: np.ndarray,
+    query_label: str,
+    matches: list[dict],
+    mode: str,
+    n_faces_idx: int,
+    n_tmpl_idx: int,
+    bands: dict,
+    out_path: Path,
+) -> Path:
     cols = min(5, max(1, len(matches))) if matches else 1
     rows = max(1, (len(matches) + cols - 1) // cols) if matches else 1
     card_w, card_h = 260, 315
@@ -363,16 +379,29 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Match a face image against the indexed Milvus faces database.")
     ap.add_argument("image", type=Path, help="Path to the input face image (photo, CCTV frame, or crop)")
     ap.add_argument("--top-k", "-k", type=int, default=10, help="Number of similar results to show (default: 10)")
-    ap.add_argument("--mode", choices=["tracks", "faces"], default="tracks",
-                    help="'tracks' uses FaceIndex.search (templates + top3 faces); 'faces' ranks individual face crops")
+    ap.add_argument(
+        "--mode",
+        choices=["tracks", "faces"],
+        default="tracks",
+        help="'tracks' uses FaceIndex.search (templates + top3 faces); 'faces' ranks individual face crops",
+    )
     ap.add_argument("--min-score", type=float, default=None, help="Optional minimum cosine similarity filter")
     ap.add_argument("--case-id", default=None, help="Restrict matches to a specific case ID or ref_no")
-    ap.add_argument("--face-index", type=int, default=None,
-                    help="If the input image has multiple faces, pick the Nth largest (0-based, default: 0)")
-    ap.add_argument("--already-aligned", action="store_true",
-                    help="Treat the input image as an already-aligned 112x112 face crop")
-    ap.add_argument("--out", type=Path, default=None,
-                    help="Output path for the visual comparison PNG (default: data/scratch/face_match_<name>.png)")
+    ap.add_argument(
+        "--face-index",
+        type=int,
+        default=None,
+        help="If the input image has multiple faces, pick the Nth largest (0-based, default: 0)",
+    )
+    ap.add_argument(
+        "--already-aligned", action="store_true", help="Treat the input image as an already-aligned 112x112 face crop"
+    )
+    ap.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Output path for the visual comparison PNG (default: data/scratch/face_match_<name>.png)",
+    )
     ap.add_argument("--no-show", action="store_true", help="Do not open the saved visual comparison image")
     ap.add_argument("--json", action="store_true", help="Print full match results as JSON")
     args = ap.parse_args()
@@ -403,21 +432,28 @@ def main() -> None:
     _build_montage(query_crop, aligned, str(img_path), matches, args.mode, n_faces_idx, n_tmpl_idx, bands, out_path)
 
     if args.json:
-        print(json.dumps({
-            "query": str(img_path),
-            "faces_detected": n_det,
-            "mode": args.mode,
-            "index": {"faces": n_faces_idx, "templates": n_tmpl_idx},
-            "bands": bands,
-            "calibrated": calibrated,
-            "montage": str(out_path),
-            "matches": matches,
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "query": str(img_path),
+                    "faces_detected": n_det,
+                    "mode": args.mode,
+                    "index": {"faces": n_faces_idx, "templates": n_tmpl_idx},
+                    "bands": bands,
+                    "calibrated": calibrated,
+                    "montage": str(out_path),
+                    "matches": matches,
+                },
+                indent=2,
+            )
+        )
     else:
         print(f"Query: {img_path} (detected {n_det} face(s))")
         print(f"Index: {n_faces_idx} faces, {n_tmpl_idx} track templates | mode={args.mode}")
-        print(f"Bands: strong>={bands['strong']:.2f}, possible>={bands['possible']:.2f}, weak>={bands['weak']:.2f} "
-              f"({'calibrated' if calibrated else 'defaults'})")
+        print(
+            f"Bands: strong>={bands['strong']:.2f}, possible>={bands['possible']:.2f}, weak>={bands['weak']:.2f} "
+            f"({'calibrated' if calibrated else 'defaults'})"
+        )
         if not matches:
             print("No similar faces matched your criteria.")
         else:

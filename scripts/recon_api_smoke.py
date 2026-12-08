@@ -3,6 +3,7 @@
     python scripts/recon_api_smoke.py <track_id> [--base http://127.0.0.1:8000]
 Credentials come from ATMCCTV_DEMO_USER / ATMCCTV_DEMO_PASSWORD (.env).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,8 +31,13 @@ def main() -> None:
     ap.add_argument("--base", default="http://127.0.0.1:8000")
     a = ap.parse_args()
     c = httpx.Client(base_url=a.base + "/api", timeout=60)
-    r = c.post("/auth/login", json={"username": os.environ.get("ATMCCTV_DEMO_USER", ""),
-                                    "password": os.environ.get("ATMCCTV_DEMO_PASSWORD", "")})
+    r = c.post(
+        "/auth/login",
+        json={
+            "username": os.environ.get("ATMCCTV_DEMO_USER", ""),
+            "password": os.environ.get("ATMCCTV_DEMO_PASSWORD", ""),
+        },
+    )
     if r.status_code == 200:
         token = r.json()["access_token"]
     else:  # local dev fallback: sign a short-lived token for the first admin with the server's own secret
@@ -40,6 +46,7 @@ def main() -> None:
         from atmcctv.api.auth import create_token
         from atmcctv.db.models import User
         from atmcctv.db.session import read_session
+
         with read_session() as s:
             u = s.exec(select(User).where(User.role == "admin")).first()
         token, _ = create_token(u.id, u.role)

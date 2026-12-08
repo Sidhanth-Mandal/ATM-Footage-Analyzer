@@ -5,6 +5,7 @@ normalised centre distance. Offline means we can afford a generous lost-track bu
 merge of fragments that are close in time and space (people bending at the keypad are often missed
 for a few frames). Appearance (ReID) stitching happens later on the visit-level tracks.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -18,8 +19,8 @@ from .scan import Scan
 @dataclass
 class Track:
     id: int
-    frames: list[int] = field(default_factory=list)     # scan frame indices
-    dets: list[int] = field(default_factory=list)       # scan detection indices
+    frames: list[int] = field(default_factory=list)  # scan frame indices
+    dets: list[int] = field(default_factory=list)  # scan detection indices
 
     def t(self, scan: Scan) -> np.ndarray:
         return scan.t[self.frames]
@@ -55,8 +56,9 @@ def _centre_dist(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.linalg.norm(ca[:, None] - cb[None], axis=-1) / np.maximum(scale, 1e-3)
 
 
-def track(scan: Scan, min_conf: float = 0.35, lost_s: float = 4.0, max_cost: float = 0.85,
-          min_len_s: float = 1.0) -> list[Track]:
+def track(
+    scan: Scan, min_conf: float = 0.35, lost_s: float = 4.0, max_cost: float = 0.85, min_len_s: float = 1.0
+) -> list[Track]:
     keep = np.nonzero(scan.conf >= min_conf)[0]
     by_frame: dict[int, list[int]] = {}
     for d in keep:

@@ -8,6 +8,7 @@ The Milvus face collections are rebuilt from the remaining embeddings by the wor
 appearance collection is cleared here (the Milvus server is started on demand).
 The backup goes to data/_backup_<timestamp>/ (database + cases + index).
 """
+
 from __future__ import annotations
 
 import os
@@ -43,13 +44,13 @@ def _writable(func, path, _exc):
 def delete_cases() -> list[str]:
     c = sqlite3.connect(DB)
     ids = [r[0] for r in c.execute('SELECT id FROM "case"')]
-    clips = "SELECT id FROM clip WHERE case_id IN (SELECT id FROM \"case\")"
+    clips = 'SELECT id FROM clip WHERE case_id IN (SELECT id FROM "case")'
     tracks = f"SELECT id FROM track WHERE clip_id IN ({clips})"
     steps = [
         "DELETE FROM search_hit WHERE search_id IN (SELECT id FROM search)",
         "DELETE FROM search",
         f"DELETE FROM enhancement WHERE face_id IN (SELECT id FROM face WHERE clip_id IN ({clips}))",
-        "DELETE FROM candidate WHERE transaction_id IN (SELECT id FROM \"transaction\")",
+        'DELETE FROM candidate WHERE transaction_id IN (SELECT id FROM "transaction")',
         f"DELETE FROM template WHERE track_id IN ({tracks})",
         f"DELETE FROM face WHERE clip_id IN ({clips})",
         f"DELETE FROM behaviour_event WHERE clip_id IN ({clips})",
@@ -85,6 +86,7 @@ if __name__ == "__main__":
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
         from atmcctv.core.index import APPEARANCE, client
+
         client().delete(APPEARANCE, filter="id >= 0")
         print("appearance vectors cleared")
     except Exception as e:  # noqa: BLE001

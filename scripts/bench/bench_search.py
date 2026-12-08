@@ -2,6 +2,7 @@
 
 Usage: python scripts/bench/bench_search.py "blue shirt" "backpack" ...
 """
+
 from __future__ import annotations
 
 import os
@@ -46,13 +47,17 @@ with TestClient(app) as c:
             print(q, r.status_code, r.text[:300])
             continue
         d = r.json()
-        print(f"\n'{q}' -> {len(d['hits'])} hits of {d['searched']} ({d['took_ms']} ms server, {el:.0f} ms total) "
-              f"parsed={d['parsed']}")
+        print(
+            f"\n'{q}' -> {len(d['hits'])} hits of {d['searched']} ({d['took_ms']} ms server, {el:.0f} ms total) "
+            f"parsed={d['parsed']}"
+        )
         for x in d["hits"]:
             p = x["parts"]
-            print(f"  {x['score']:.3f} #{x['track_no']:<3} vis={p.get('visual')} cos={p.get('visual_cosine')} "
-                  f"col={p.get('colour')} gar={p.get('garment')} it={p.get('items')} kw={p.get('keyword')} "
-                  f"| {x['matched']} | {(x['summary'] or '')[:90]}")
+            print(
+                f"  {x['score']:.3f} #{x['track_no']:<3} vis={p.get('visual')} cos={p.get('visual_cosine')} "
+                f"col={p.get('colour')} gar={p.get('garment')} it={p.get('items')} kw={p.get('keyword')} "
+                f"| {x['matched']} | {(x['summary'] or '')[:90]}"
+            )
     for cid in case_ids[-1:]:
         al = c.get(f"/api/cases/{cid}/alerts", headers=h).json()
         print(f"\nalerts for case {cid}: {[(a['clip_name'][:20], a['risk_level'], a['risk_score']) for a in al]}")

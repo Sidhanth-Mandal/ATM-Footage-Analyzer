@@ -3,6 +3,7 @@
 Detection runs on the detection view of an upper-body crop. Alignment, crops
 and all scoring use ORIGINAL pixels.
 """
+
 from __future__ import annotations
 
 import logging
@@ -86,8 +87,9 @@ def crop_with_margin(frame: np.ndarray, bbox, margin: float = 0.25, square: bool
     return crop_with_origin(frame, bbox, margin, square)[0]
 
 
-def crop_with_origin(frame: np.ndarray, bbox, margin: float = 0.25, square: bool = False
-                     ) -> tuple[np.ndarray, tuple[int, int]]:
+def crop_with_origin(
+    frame: np.ndarray, bbox, margin: float = 0.25, square: bool = False
+) -> tuple[np.ndarray, tuple[int, int]]:
     H, W = frame.shape[:2]
     x0, y0, x1, y1 = [float(v) for v in bbox[:4]]
     w, h = x1 - x0, y1 - y0
@@ -103,6 +105,7 @@ def crop_with_origin(frame: np.ndarray, bbox, margin: float = 0.25, square: bool
 
 def align(frame: np.ndarray, lmk5: np.ndarray) -> np.ndarray:
     from uniface.face_utils import face_alignment
+
     aligned, _ = face_alignment(frame, lmk5.astype(np.float32), image_size=112)
     return aligned
 
@@ -175,9 +178,16 @@ def _decode_ahead_all(src, windows: list[tuple[float, float]], step: int, maxsiz
     return gen()
 
 
-def dense_pass(src, tracks: list[PersonTrack], registry, cfg, t0: float | None = None, t1: float | None = None,
-               step: int = 1, progress: Callable[[float, str], None] | None = None
-               ) -> dict[int, tuple[list[FaceObs], DenseStats]]:
+def dense_pass(
+    src,
+    tracks: list[PersonTrack],
+    registry,
+    cfg,
+    t0: float | None = None,
+    t1: float | None = None,
+    step: int = 1,
+    progress: Callable[[float, str], None] | None = None,
+) -> dict[int, tuple[list[FaceObs], DenseStats]]:
     """Decode the active track intervals once and process every track whose (padded) span covers the frame."""
     if not tracks:
         return {}
@@ -215,7 +225,9 @@ def dense_pass(src, tracks: list[PersonTrack], registry, cfg, t0: float | None =
                 box, kpts, fbox, mode = r
                 stats = out[tid][1]
                 stats.frames += 1
-                region, anchor, norm_h, head_visible = _region_and_anchor(box, kpts, fbox, sources[tid], mode, W, H, cfg)
+                region, anchor, norm_h, head_visible = _region_and_anchor(
+                    box, kpts, fbox, sources[tid], mode, W, H, cfg
+                )
                 x0, y0, x1, y1 = _clip_box(region, W, H)
                 if x1 - x0 < 16 or y1 - y0 < 16:
                     continue
@@ -225,10 +237,14 @@ def dense_pass(src, tracks: list[PersonTrack], registry, cfg, t0: float | None =
                 if progress and n % 10 == 0:
                     progress(min(0.99, n / total), f"dense pass {n}/{total} frames")
                 continue
-            det_lists = list(pool.map(lambda p: fdet.detect(p[8]), prepared)) if (pool and len(prepared) > 1) \
+            det_lists = (
+                list(pool.map(lambda p: fdet.detect(p[8]), prepared))
+                if (pool and len(prepared) > 1)
                 else [fdet.detect(p[8]) for p in prepared]
+            )
             for (tid, box, fbox, anchor, norm_h, head_visible, x0, y0, _view, corrected, stats), dets in zip(
-                    prepared, det_lists):
+                prepared, det_lists
+            ):
                 if not dets:
                     continue
                 ebox = _expand(box, 1.2) if sources[tid] == "person" else _expand(fbox, 3.0)
@@ -257,11 +273,21 @@ def dense_pass(src, tracks: list[PersonTrack], registry, cfg, t0: float | None =
                 edge = bool(b[0] <= 2 or b[1] <= 2 or b[2] >= W - 2 or b[3] >= H - 2)
                 fcrop, forigin = crop_with_origin(frame, b, 0.15, square=True)
                 obs = FaceObs(
-                    track_id=tid, frame_idx=idx, pts=float(pts), bbox=b.astype(np.float32), lmk5=lmk.astype(np.float32),
-                    det_conf=float(d.confidence), aligned=align(frame, lmk), raw_crop=crop_with_margin(frame, b, 0.25),
+                    track_id=tid,
+                    frame_idx=idx,
+                    pts=float(pts),
+                    bbox=b.astype(np.float32),
+                    lmk5=lmk.astype(np.float32),
+                    det_conf=float(d.confidence),
+                    aligned=align(frame, lmk),
+                    raw_crop=crop_with_margin(frame, b, 0.25),
                     head_out_of_frame=bool(touches_top and not head_visible and sources[tid] == "person"),
-                    frame_shape=(H, W), touches_edge=edge, detview_corrected=corrected, frame_p95_luma=float(p95),
-                    face_crop=fcrop, face_crop_origin=forigin,
+                    frame_shape=(H, W),
+                    touches_edge=edge,
+                    detview_corrected=corrected,
+                    frame_p95_luma=float(p95),
+                    face_crop=fcrop,
+                    face_crop_origin=forigin,
                 )
                 out[tid][0].append(obs)
                 stats.frames_with_face += 1

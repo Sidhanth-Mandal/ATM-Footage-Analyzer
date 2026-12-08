@@ -4,6 +4,7 @@ Requires the GPU models (scripts/download_models.py) and the sample/format files
 (scripts/make_formats.py). Regenerate expectations after an intended change with:
     $env:ATMCCTV_UPDATE_GOLDEN=1; python -m pytest tests/golden
 """
+
 import json
 import os
 from pathlib import Path
@@ -30,7 +31,10 @@ def _summary(rep: dict) -> dict:
         "fps": fps,
         "normalised": any("normalised" in d for d in rep["decisions"]),
         "candidates": [c["track_id"] for c in rep["candidates"]],
-        "faces": [{"pts": f["pts"], "grade": f["grade"], "total": f["total"], "flags": sorted(f["flags"])} for f in rep["faces"]],
+        "faces": [
+            {"pts": f["pts"], "grade": f["grade"], "total": f["total"], "flags": sorted(f["flags"])}
+            for f in rep["faces"]
+        ],
     }
 
 
@@ -41,6 +45,7 @@ def test_golden(name, tmp_path):
     if not clip.exists():
         pytest.skip(f"{clip} missing (run scripts/make_formats.py)")
     from atmcctv.cli import _pipeline
+
     rep = _pipeline(clip, tmp_path, None, 0.0, "fascia", "UTC", None, 6)
     got = _summary(rep)
     exp_p = EXP / f"{name}.json"

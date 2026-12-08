@@ -4,6 +4,7 @@ These describe how usable a face crop is for comparison (pose, blur, light, reso
 person wears (masks, sunglasses, caps, helmets, hoods, clothing, bags) is described per person by Qwen3-VL in
 `appearance/` and stored on the person profile, not here.
 """
+
 from __future__ import annotations
 
 import logging
@@ -12,8 +13,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-ALL_FLAGS = ["FULL_COVER", "PARTIAL_FACE", "EXTREME_POSE", "LOW_RES", "MOTION_BLUR", "LOW_LIGHT", "BACKLIT",
-             "ENHANCED"]
+ALL_FLAGS = ["FULL_COVER", "PARTIAL_FACE", "EXTREME_POSE", "LOW_RES", "MOTION_BLUR", "LOW_LIGHT", "BACKLIT", "ENHANCED"]
 
 FLAG_HELP = {
     "FULL_COVER": "Face covered except the eyes (e.g. niqab); not used for search",
@@ -35,6 +35,7 @@ FLAG_HELP = {
 
 def basic_flags(raw: dict, pm: dict, obs, cfg) -> list[str]:
     from .quality import sub_scores
+
     f: list[str] = []
     # Parsed eyes are required for the parsing-based rule: in a backlit silhouette nothing is parsed at all,
     # and "no lips/nose visible" must not be read as "covered".

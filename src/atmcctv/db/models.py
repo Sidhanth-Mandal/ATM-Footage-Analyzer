@@ -1,4 +1,5 @@
 """SQLModel tables (SQLite, WAL)."""
+
 from __future__ import annotations
 
 import uuid
@@ -75,8 +76,8 @@ class Atm(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     atm_code: str = Field(index=True, unique=True)
     location: str = ""
-    camera_type: str = "fascia"          # fascia | lobby
-    rois_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))       # name -> [[x,y],...] normalised
+    camera_type: str = "fascia"  # fascia | lobby
+    rois_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))  # name -> [[x,y],...] normalised
     ocr_roi_json: Optional[list] = Field(default=None, sa_column=Column(JSONN))  # [x0,y0,x1,y1] normalised
     date_order: str = "DMY"
     tz: str = "Asia/Kolkata"
@@ -89,7 +90,7 @@ class Clip(SQLModel, table=True):
     id: str = Field(default_factory=uid, primary_key=True)
     case_id: str = Field(foreign_key="case.id", index=True)
     atm_id: Optional[int] = Field(default=None, foreign_key="atm.id")
-    kind: str = "transaction"            # transaction | gallery
+    kind: str = "transaction"  # transaction | gallery
     orig_name: str
     orig_path: str
     orig_sha256: str
@@ -105,7 +106,7 @@ class Clip(SQLModel, table=True):
     timemap_reads_json: Optional[list] = Field(default=None, sa_column=Column(JSONN))
     clock_offset_s: float = 0.0
     tracks_meta_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
-    status: str = "uploaded"             # uploaded|ingesting|ingested|tracking|tracked|indexing|indexed|failed
+    status: str = "uploaded"  # uploaded|ingesting|ingested|tracking|tracked|indexing|indexed|failed
     error_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
     created_by: Optional[int] = Field(default=None, foreign_key="user.id")
     created_at: datetime = Field(default_factory=now)
@@ -117,12 +118,12 @@ class Transaction(SQLModel, table=True):
     case_id: str = Field(foreign_key="case.id", index=True)
     clip_id: str = Field(foreign_key="clip.id", index=True)
     txn_ref: str = ""
-    txn_time_journal: NaiveDatetime          # bank journal local time (ATM time zone), stored as entered
+    txn_time_journal: NaiveDatetime  # bank journal local time (ATM time zone), stored as entered
     amount: Optional[float] = None
     window_before_s: float = 90
     window_after_s: float = 30
     t_txn_pts: Optional[float] = None
-    status: str = "pending"              # pending|linked|confirmed|analysed
+    status: str = "pending"  # pending|linked|confirmed|analysed
     chosen_track_id: Optional[int] = Field(default=None, foreign_key="track.id")
     confirmed_by: Optional[int] = Field(default=None, foreign_key="user.id")
     confirmed_at: Optional[datetime] = None
@@ -141,7 +142,7 @@ class Track(SQLModel, table=True):
     n_samples: int = 0
     samples_path: str = ""
     face_visible_frac: Optional[float] = None
-    dense_status: str = "none"           # none|done
+    dense_status: str = "none"  # none|done
     indexed: bool = False
     stats_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
 
@@ -185,7 +186,7 @@ class FaceRow(SQLModel, table=True):
     attrib_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
     searchable: bool = False
     selected: bool = False
-    purpose: str = "best"                # best (dense on confirmed track) | gallery
+    purpose: str = "best"  # best (dense on confirmed track) | gallery
     detview_corrected: bool = False
     embedding: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary))
 
@@ -214,16 +215,17 @@ class Enhancement(SQLModel, table=True):
 
 class Reconstruction(SQLModel, table=True):
     """Multi-view frontal face reconstruction of one track. Outputs are visual aids: never embedded or searched."""
+
     __tablename__ = "reconstruction"
     id: Optional[int] = Field(default=None, primary_key=True)
     track_id: int = Field(foreign_key="track.id", index=True)
     clip_id: str = Field(foreign_key="clip.id", index=True)
     case_id: str = Field(foreign_key="case.id", index=True)
-    status: str = "queued"               # queued|running|done|failed
+    status: str = "queued"  # queued|running|done|failed
     job_id: Optional[int] = Field(default=None, foreign_key="job.id")
     params_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
-    workdir: Optional[str] = None        # relative to data/
-    result_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))   # manifest summary
+    workdir: Optional[str] = None  # relative to data/
+    result_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))  # manifest summary
     error: Optional[str] = None
     created_by: Optional[int] = Field(default=None, foreign_key="user.id")
     created_at: datetime = Field(default_factory=now)
@@ -250,7 +252,7 @@ class SearchHit(SQLModel, table=True):
     band: str
     parts_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
     top_face_ids_json: list = Field(default_factory=list, sa_column=Column(JSONN))
-    review: Optional[str] = None          # confirmed | rejected
+    review: Optional[str] = None  # confirmed | rejected
     reviewed_by: Optional[int] = Field(default=None, foreign_key="user.id")
     reviewed_at: Optional[datetime] = None
     note: Optional[str] = None
@@ -258,6 +260,7 @@ class SearchHit(SQLModel, table=True):
 
 class VideoFaceSearch(SQLModel, table=True):
     """Standalone video upload -> face extraction -> Milvus face match (no Qwen VLM)."""
+
     __tablename__ = "video_face_search"
     id: str = Field(default_factory=uid, primary_key=True)
     orig_name: str
@@ -265,7 +268,7 @@ class VideoFaceSearch(SQLModel, table=True):
     orig_sha256: str
     size: int
     case_id: Optional[str] = Field(default=None, foreign_key="case.id", index=True)
-    status: str = Field(default="queued", index=True)   # queued|running|done|failed|cancelled
+    status: str = Field(default="queued", index=True)  # queued|running|done|failed|cancelled
     job_id: Optional[int] = Field(default=None, foreign_key="job.id")
     error: Optional[str] = None
     result_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
@@ -290,14 +293,15 @@ class PersonProfile(SQLModel, table=True):
 
     The SigLIP 2 vectors and the BM25 text index live in the Milvus `appearance` collection (id = track.id).
     """
+
     __tablename__ = "person_profile"
     id: Optional[int] = Field(default=None, primary_key=True)
     track_id: int = Field(foreign_key="track.id", unique=True)
     clip_id: str = Field(foreign_key="clip.id", index=True)
     case_id: str = Field(foreign_key="case.id", index=True)
-    status: str = Field(default="pending", index=True)   # pending|described|failed
-    visibility: Optional[str] = None                     # FULL_BODY|UPPER_BODY_ONLY|HEAD_SHOULDERS_ONLY
-    spectral: Optional[str] = None                       # RGB_VISIBLE|NIR_GRAYSCALE
+    status: str = Field(default="pending", index=True)  # pending|described|failed
+    visibility: Optional[str] = None  # FULL_BODY|UPPER_BODY_ONLY|HEAD_SHOULDERS_ONLY
+    spectral: Optional[str] = None  # RGB_VISIBLE|NIR_GRAYSCALE
     keyframes_json: list = Field(default_factory=list, sa_column=Column(JSONN))
     attrs_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
     vlm_json: Optional[dict] = Field(default=None, sa_column=Column(JSONN))
@@ -312,6 +316,7 @@ class PersonProfile(SQLModel, table=True):
 
 class Episode(SQLModel, table=True):
     """One person-present window of a clip with behaviour telemetry and the fused suspicion score."""
+
     __tablename__ = "episode"
     id: Optional[int] = Field(default=None, primary_key=True)
     clip_id: str = Field(foreign_key="clip.id", index=True)
@@ -319,7 +324,7 @@ class Episode(SQLModel, table=True):
     idx: int
     t_start: float
     t_end: float
-    status: str = "pending"                              # pending|audited|failed
+    status: str = "pending"  # pending|audited|failed
     track_nos_json: list = Field(default_factory=list, sa_column=Column(JSONN))
     snapshots_json: list = Field(default_factory=list, sa_column=Column(JSONN))
     telemetry_json: dict = Field(default_factory=dict, sa_column=Column(JSONN))
@@ -331,7 +336,7 @@ class Episode(SQLModel, table=True):
     categories_json: list = Field(default_factory=list, sa_column=Column(JSONN))
     transaction_behavior: Optional[str] = None
     reasoning: Optional[str] = None
-    review: Optional[str] = None                          # confirmed|dismissed
+    review: Optional[str] = None  # confirmed|dismissed
     reviewed_by: Optional[int] = Field(default=None, foreign_key="user.id")
     reviewed_at: Optional[datetime] = None
     note: Optional[str] = None

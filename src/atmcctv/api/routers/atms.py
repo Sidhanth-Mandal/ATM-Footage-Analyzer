@@ -41,8 +41,9 @@ def create_atm(body: S.AtmIn, u: User = Depends(investigator)):
         _apply(a, body)
         s.add(a)
         s.flush()
-        audit.append(s, "atm_created", user_id=u.id, role=u.role, object_type="atm", object_id=a.id,
-                     details=body.model_dump())
+        audit.append(
+            s, "atm_created", user_id=u.id, role=u.role, object_type="atm", object_id=a.id, details=body.model_dump()
+        )
         return serial.atm(a)
 
 
@@ -57,6 +58,13 @@ def update_atm(atm_id: int, body: S.AtmIn, u: User = Depends(investigator)):
             raise APIError(409, "EXISTS", "ATM code already exists")
         before = serial.atm(a).model_dump()
         _apply(a, body)
-        audit.append(s, "atm_updated", user_id=u.id, role=u.role, object_type="atm", object_id=a.id,
-                     details={"before": before, "after": body.model_dump()})
+        audit.append(
+            s,
+            "atm_updated",
+            user_id=u.id,
+            role=u.role,
+            object_type="atm",
+            object_id=a.id,
+            details={"before": before, "after": body.model_dump()},
+        )
         return serial.atm(a)

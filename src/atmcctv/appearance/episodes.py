@@ -4,6 +4,7 @@ Telemetry is computed from the coarse-pass tracks (boxes + 17 COCO keypoints at 
 no decoding. Risk fusion follows the teammate v5 calibration: single cues stay low unless corroborated by the
 multi-frame audit or by sustained telemetry.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -52,13 +53,23 @@ def track_kinematics(t: PersonTrack, cfg) -> tuple[float, list[str]]:
 def _near(s, cam: str, W: int, H: int, rois: dict, cfg) -> bool:
     """Near the machine: the ATM-zone ROI when drawn, else a tall box (same rule as fascia linking)."""
     from ..core.linking import near
+
     if rois.get("atm_zone") or cam == "fascia":
         return near(s, cam, W, H, rois, cfg)
     return float(s.bbox[3] - s.bbox[1]) >= float(cfg.linking.near_h_frac) * H
 
 
-def telemetry(tracks: list[PersonTrack], w0: float, w1: float, fps: float, cfg, W: int = 0, H: int = 0,
-              rois: dict | None = None, cam: str = "fascia") -> dict:
+def telemetry(
+    tracks: list[PersonTrack],
+    w0: float,
+    w1: float,
+    fps: float,
+    cfg,
+    W: int = 0,
+    H: int = 0,
+    rois: dict | None = None,
+    cam: str = "fascia",
+) -> dict:
     """Crowding / close-proximity / dwell telemetry for the person tracks inside [w0, w1].
 
     Pairs only count when one person is near the machine and the other is at a similar depth (box at least half
@@ -91,7 +102,7 @@ def telemetry(tracks: list[PersonTrack], w0: float, w1: float, fps: float, cfg, 
         for i in range(len(dets)):
             for j in range(i + 1, len(dets)):
                 (ti, bi, ni), (tj, bj, nj) = dets[i], dets[j]
-                if _iou(bi, bj) > 0.40:      # duplicate boxes on one person
+                if _iou(bi, bj) > 0.40:  # duplicate boxes on one person
                     continue
                 hi, hj = float(bi[3] - bi[1]), float(bj[3] - bj[1])
                 if not (ni or nj) or min(hi, hj) < 0.5 * max(hi, hj):
@@ -116,30 +127,45 @@ def telemetry(tracks: list[PersonTrack], w0: float, w1: float, fps: float, cfg, 
         flags.add("MULTI_PERSON_CROWDING")
     if pair_close >= crowd_min:
         flags.add("SHOULDER_SURFING_PROXIMITY")
-    return {"n_tracks": len(inside), "max_simultaneous_people": int(max_ppl),
-            "multi_person_duration_s": round(multi, 1), "pair_together_s": round(pair_together, 1),
-            "close_proximity_duration_s": round(pair_close, 1),
-            "min_pair_dist_ratio": round(min_ratio, 3), "max_dwell_s": round(max((t.duration for t in inside),
-                                                                                  default=0.0), 1),
-            "kinematic_flags": sorted(flags), "tracks": per_track}
+    return {
+        "n_tracks": len(inside),
+        "max_simultaneous_people": int(max_ppl),
+        "multi_person_duration_s": round(multi, 1),
+        "pair_together_s": round(pair_together, 1),
+        "close_proximity_duration_s": round(pair_close, 1),
+        "min_pair_dist_ratio": round(min_ratio, 3),
+        "max_dwell_s": round(max((t.duration for t in inside), default=0.0), 1),
+        "kinematic_flags": sorted(flags),
+        "tracks": per_track,
+    }
 
 
-def audit_request(snapshots: list, ep_label: str, duration: float, spectral: str, tel: dict, tamper: list[dict],
-                  subjects: list[str]) -> list[dict]:
+def audit_request(
+    snapshots: list, ep_label: str, duration: float, spectral: str, tel: dict, tamper: list[dict], subjects: list[str]
+) -> list[dict]:
     from ..vlm import image_part
+
     content = [image_part(im, 512) for im in snapshots[:4]]
-    tel_s = (f"max_simultaneous_people={tel.get('max_simultaneous_people')}, "
-             f"longest_two_people_together_sec={tel.get('pair_together_s')}, "
-             f"close_proximity_sec={tel.get('close_proximity_duration_s')}, "
-             f"min_dist_ratio={tel.get('min_pair_dist_ratio')}, max_dwell_sec={tel.get('max_dwell_s')}, "
-             f"kinematic_flags={tel.get('kinematic_flags')}, tamper_events={[t.get('reason') for t in tamper]}")
+    tel_s = (
+        f"max_simultaneous_people={tel.get('max_simultaneous_people')}, "
+        f"longest_two_people_together_sec={tel.get('pair_together_s')}, "
+        f"close_proximity_sec={tel.get('close_proximity_duration_s')}, "
+        f"min_dist_ratio={tel.get('min_pair_dist_ratio')}, max_dwell_sec={tel.get('max_dwell_s')}, "
+        f"kinematic_flags={tel.get('kinematic_flags')}, tamper_events={[t.get('reason') for t in tamper]}"
+    )
     subj = "; ".join(subjects[:4]) or "none described"
-    content.append({"type": "text", "text": (
-        f"Episode {ep_label} | duration={duration:.1f}s | mode={spectral}. The {len(content)} images are in time "
-        f"order. Kinematic & track telemetry: {tel_s}. People seen: {subj}. Examine the frames for any suspicious "
-        "ATM transaction or behaviour (helmet/mask/face wrap concealment, shoulder surfing/PIN peeking, "
-        "multi-person coercion, skimming/tampering at card slot or camera, prolonged non-transaction loitering, "
-        "weapons/tools). Return the JSON object.")})
+    content.append(
+        {
+            "type": "text",
+            "text": (
+                f"Episode {ep_label} | duration={duration:.1f}s | mode={spectral}. The {len(content)} images are in time "
+                f"order. Kinematic & track telemetry: {tel_s}. People seen: {subj}. Examine the frames for any suspicious "
+                "ATM transaction or behaviour (helmet/mask/face wrap concealment, shoulder surfing/PIN peeking, "
+                "multi-person coercion, skimming/tampering at card slot or camera, prolonged non-transaction loitering, "
+                "weapons/tools). Return the JSON object."
+            ),
+        }
+    )
     return content
 
 
@@ -155,11 +181,14 @@ def normalise_audit(v: dict | None) -> dict | None:
         cats = [cats]
     tx = v.get("transaction_behavior")
     lvl = v.get("risk_level")
-    return {"is_suspicious": bool(v.get("is_suspicious")), "suspicion_score": max(0, min(100, score)),
-            "risk_level": lvl if lvl in ("normal", "low", "medium", "high", "critical") else None,
-            "suspicion_categories": [c for c in cats if c in V.SUSPICION_CATEGORIES],
-            "transaction_behavior": tx if tx in V.TX_BEHAVIOUR else "unclear",
-            "reasoning": str(v.get("reasoning") or "")[:400]}
+    return {
+        "is_suspicious": bool(v.get("is_suspicious")),
+        "suspicion_score": max(0, min(100, score)),
+        "risk_level": lvl if lvl in ("normal", "low", "medium", "high", "critical") else None,
+        "suspicion_categories": [c for c in cats if c in V.SUSPICION_CATEGORIES],
+        "transaction_behavior": tx if tx in V.TX_BEHAVIOUR else "unclear",
+        "reasoning": str(v.get("reasoning") or "")[:400],
+    }
 
 
 def fuse(t0: float, t1: float, tel: dict, profiles: list[dict], tamper: list[dict], audit: dict | None) -> dict:
@@ -180,16 +209,19 @@ def fuse(t0: float, t1: float, tel: dict, profiles: list[dict], tamper: list[dic
     if ep_tamper:
         cats.add("camera_obstruction")
         rule = max(rule, 85)
-        reasons.append(f"Camera obstruction ({ep_tamper[0]['reason']} {ep_tamper[0]['t_start']:.1f}-"
-                       f"{ep_tamper[0]['t_end']:.1f}s)")
-    close_s = float(tel.get("close_proximity_duration_s") or 0)          # longest close time of one pair
+        reasons.append(
+            f"Camera obstruction ({ep_tamper[0]['reason']} {ep_tamper[0]['t_start']:.1f}-{ep_tamper[0]['t_end']:.1f}s)"
+        )
+    close_s = float(tel.get("close_proximity_duration_s") or 0)  # longest close time of one pair
     multi_s = float(tel.get("pair_together_s", tel.get("multi_person_duration_s")) or 0)
     if "SHOULDER_SURFING_PROXIMITY" in kin:
         if close_s >= 7.0 or vs >= 40 or vcats & {"shoulder_surfing", "coercion_or_crowding"}:
             cats.add("shoulder_surfing")
             rule = max(rule, 74)
-            reasons.append(f"Sustained close bystander proximity ({close_s:.1f}s, "
-                           f"distance {tel.get('min_pair_dist_ratio', 0):.2f} x body height)")
+            reasons.append(
+                f"Sustained close bystander proximity ({close_s:.1f}s, "
+                f"distance {tel.get('min_pair_dist_ratio', 0):.2f} x body height)"
+            )
         else:
             rule = max(rule, 28)
             reasons.append(f"Brief close crossing ({close_s:.1f}s)")
@@ -197,8 +229,10 @@ def fuse(t0: float, t1: float, tel: dict, profiles: list[dict], tamper: list[dic
         if multi_s >= 20.0 or vs >= 40 or "coercion_or_crowding" in vcats:
             cats.add("coercion_or_crowding")
             rule = max(rule, 58)
-            reasons.append(f"Two people stayed together in view for {multi_s:.1f}s "
-                           f"(up to {tel.get('max_simultaneous_people')} people at once)")
+            reasons.append(
+                f"Two people stayed together in view for {multi_s:.1f}s "
+                f"(up to {tel.get('max_simultaneous_people')} people at once)"
+            )
         else:
             rule = max(rule, 24)
     if "CRITICAL_EXTENDED_DWELL" in kin:
@@ -240,16 +274,33 @@ def fuse(t0: float, t1: float, tel: dict, profiles: list[dict], tamper: list[dic
     # telemetry, a person description or a tamper event supports it, its score is capped at "medium" (review).
     corroborated = rule >= 45 or bool(vcats & cats)
     if not corroborated and vs > 55:
-        reasons.append(f"Scene review score {vs} not supported by telemetry or person descriptions; "
-                       "capped for manual review")
+        reasons.append(
+            f"Scene review score {vs} not supported by telemetry or person descriptions; capped for manual review"
+        )
         vs = 55
     cats.update(vcats)
     score = max(rule, vs)
     if rule >= 45 and vs >= 45:
         score = min(100, score + 8)
-    level = ("critical" if score >= 80 else "high" if score >= 60 else "medium" if score >= 38
-             else "low" if score >= 20 else "normal")
+    level = (
+        "critical"
+        if score >= 80
+        else "high"
+        if score >= 60
+        else "medium"
+        if score >= 38
+        else "low"
+        if score >= 20
+        else "normal"
+    )
     reason = " | ".join(r for r in [vreason, "; ".join(reasons)] if r) or "Routine ATM usage observed."
-    return {"risk_score": int(score), "risk_level": level, "is_suspicious": bool(score >= 38 or bool(cats)),
-            "categories": sorted(cats) or ["none"], "transaction_behavior": tx, "reasoning": reason,
-            "rule_reasons": reasons, "tamper": ep_tamper}
+    return {
+        "risk_score": int(score),
+        "risk_level": level,
+        "is_suspicious": bool(score >= 38 or bool(cats)),
+        "categories": sorted(cats) or ["none"],
+        "transaction_behavior": tx,
+        "reasoning": reason,
+        "rule_reasons": reasons,
+        "tamper": ep_tamper,
+    }

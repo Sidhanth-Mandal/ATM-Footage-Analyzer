@@ -7,6 +7,7 @@ Each task: {"name": "A1_codeformer_w085", "method": "codeformer"|"osdface", "inp
 All inputs are FFHQ-aligned 512x512 RGB faces. Outputs go to <workdir>/stage4/<name>.png, results to stage4.json.
 Models are loaded one at a time and freed before the next (8 GB GPU).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,6 +32,7 @@ def emit(frac: float, msg: str) -> None:
 
 def load_rgb(p: Path):
     import torch
+
     bgr = cv2.imread(str(p), cv2.IMREAD_COLOR)
     if bgr is None:
         raise FileNotFoundError(p)
@@ -47,10 +49,12 @@ def save_rgb(p: Path, x) -> None:
 
 # ------------------------------------------------------------------ CodeFormer (arch only, no basicsr package)
 
+
 def _codeformer(repo: Path, weights: Path):
     import torch
+
     # basicsr/__init__ pulls in data/train/metrics; register a tiny stand-in so only the two arch files load
-    reg = types.SimpleNamespace(register=lambda *a, **k: (lambda c: c))
+    reg = types.SimpleNamespace(register=lambda *a, **k: lambda c: c)
     b = types.ModuleType("basicsr")
     bu = types.ModuleType("basicsr.utils")
     bu.get_root_logger = lambda *a, **k: logging.getLogger("basicsr")
@@ -60,13 +64,14 @@ def _codeformer(repo: Path, weights: Path):
     b.__path__, ba.__path__ = [], []
     sys.modules.update({"basicsr": b, "basicsr.utils": bu, "basicsr.utils.registry": bur, "basicsr.archs": ba})
     for name in ("vqgan_arch", "codeformer_arch"):
-        spec = importlib.util.spec_from_file_location(f"basicsr.archs.{name}", repo / "basicsr" / "archs" / f"{name}.py")
+        spec = importlib.util.spec_from_file_location(
+            f"basicsr.archs.{name}", repo / "basicsr" / "archs" / f"{name}.py"
+        )
         mod = importlib.util.module_from_spec(spec)
         sys.modules[f"basicsr.archs.{name}"] = mod
         spec.loader.exec_module(mod)
     CodeFormer = sys.modules["basicsr.archs.codeformer_arch"].CodeFormer
-    net = CodeFormer(dim_embd=512, codebook_size=1024, n_head=8, n_layers=9,
-                     connect_list=["32", "64", "128", "256"])
+    net = CodeFormer(dim_embd=512, codebook_size=1024, n_head=8, n_layers=9, connect_list=["32", "64", "128", "256"])
     ck = torch.load(weights, map_location="cpu", weights_only=False)
     net.load_state_dict(ck["params_ema"])
     return net.eval().cuda()
@@ -74,12 +79,14 @@ def _codeformer(repo: Path, weights: Path):
 
 def run_codeformer(net, x, w: float):
     import torch
+
     with torch.no_grad():
         y = net((x.cuda() - 0.5) / 0.5, w=float(w), adain=True)[0]
     return ((y.clamp(-1, 1) + 1) / 2).float()
 
 
 # ------------------------------------------------------------------ OSDFace (one-step SD 2.1 + visual prompt embedder)
+
 
 def _lenient_pickle():
     import pickle
@@ -103,10 +110,12 @@ def _lenient_pickle():
 
     return types.SimpleNamespace(Unpickler=Unpickler, load=pickle.load, __name__="lenient_pickle")
 
+
 def _osdface(repo: Path, wdir: Path):
     import torch
     from diffusers import AutoencoderKL, DDIMScheduler, UNet2DConditionModel
     from safetensors import safe_open
+
     sys.path.insert(0, str(repo))
     from lq_embed import TwoLayerConv1x1, vqvae_encoder
 
@@ -140,8 +149,13 @@ def _osdface(repo: Path, wdir: Path):
             sdu[uk] = sdu[uk] + alpha * (lora[k].float() @ lora[kd].float())
             merged += 1
     unet.load_state_dict(sdu)
-    args = types.SimpleNamespace(cat_prompt_embedding=False, use_pos_embedding=False, use_att_pool=False,
-                                 learnable_pos_emb=False, img_encoder_weight=str(od / "associate_2.ckpt"))
+    args = types.SimpleNamespace(
+        cat_prompt_embedding=False,
+        use_pos_embedding=False,
+        use_att_pool=False,
+        learnable_pos_emb=False,
+        img_encoder_weight=str(od / "associate_2.ckpt"),
+    )
     # associate_2.ckpt is a Lightning checkpoint; only its state_dict is used, so unknown classes
     # (pytorch_lightning callbacks, hparams) are replaced by inert stand-ins instead of installing Lightning.
     real_load = torch.load
@@ -153,14 +167,22 @@ def _osdface(repo: Path, wdir: Path):
     emb = TwoLayerConv1x1(512, 1024)
     emb.load_state_dict(torch.load(od / "embedding_change_weights.pth", map_location="cpu", weights_only=False))
     dt = torch.float16
-    m = types.SimpleNamespace(unet=unet.to("cuda", dt).eval(), vae=vae.to("cuda", dt).eval(),
-                              enc=enc.to("cuda", dt).eval(), emb=emb.to("cuda", dt).eval(),
-                              acp=sched.alphas_cumprod.to("cuda"), t=399, dtype=dt, merged=merged)
+    m = types.SimpleNamespace(
+        unet=unet.to("cuda", dt).eval(),
+        vae=vae.to("cuda", dt).eval(),
+        enc=enc.to("cuda", dt).eval(),
+        emb=emb.to("cuda", dt).eval(),
+        acp=sched.alphas_cumprod.to("cuda"),
+        t=399,
+        dtype=dt,
+        merged=merged,
+    )
     return m
 
 
 def run_osdface(m, x):
     import torch
+
     with torch.no_grad():
         lq = (x.cuda() * 2 - 1).to(m.dtype)
         pe = m.enc(lq).reshape(lq.shape[0], 77, -1)
@@ -175,6 +197,7 @@ def run_osdface(m, x):
 
 def main() -> None:
     import torch
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--tasks", required=True)
@@ -186,7 +209,7 @@ def main() -> None:
     tasks = json.loads(Path(args.tasks).read_text(encoding="utf-8"))
     torch.manual_seed(114)
     results = {}
-    order = sorted(tasks, key=lambda t: t["method"])   # group by model -> each model loaded once
+    order = sorted(tasks, key=lambda t: t["method"])  # group by model -> each model loaded once
     loaded, model = None, None
     for i, t in enumerate(order):
         name, method = t["name"], t["method"]
@@ -209,19 +232,28 @@ def main() -> None:
             x = load_rgb(wd / t["input"])
             y = run_codeformer(model, x, t.get("w", 0.85)) if method == "codeformer" else run_osdface(model, x)
             save_rgb(wd / "stage4" / f"{name}.png", y)
-            results[name] = {"ok": True, "method": method, "params": {k: v for k, v in t.items()
-                                                                     if k not in ("name", "method", "input")},
-                             "input": t["input"], "path": f"stage4/{name}.png",
-                             "elapsed_s": round(time.perf_counter() - t1, 2),
-                             "peak_vram_mb": round(torch.cuda.max_memory_allocated() / 1e6, 1)}
+            results[name] = {
+                "ok": True,
+                "method": method,
+                "params": {k: v for k, v in t.items() if k not in ("name", "method", "input")},
+                "input": t["input"],
+                "path": f"stage4/{name}.png",
+                "elapsed_s": round(time.perf_counter() - t1, 2),
+                "peak_vram_mb": round(torch.cuda.max_memory_allocated() / 1e6, 1),
+            }
         except Exception as e:  # one failed restorer must not lose the others
-            results[name] = {"ok": False, "method": method, "error": f"{type(e).__name__}: {e}",
-                             "trace": traceback.format_exc()[-1500:]}
+            results[name] = {
+                "ok": False,
+                "method": method,
+                "error": f"{type(e).__name__}: {e}",
+                "trace": traceback.format_exc()[-1500:],
+            }
             loaded, model = None, None
             torch.cuda.empty_cache()
         emit((i + 1) / len(order), f"{name} done")
-    (wd / "stage4.json").write_text(json.dumps({"tasks": results, "elapsed_s": round(time.perf_counter() - T0, 2)},
-                                               indent=2), encoding="utf-8")
+    (wd / "stage4.json").write_text(
+        json.dumps({"tasks": results, "elapsed_s": round(time.perf_counter() - T0, 2)}, indent=2), encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

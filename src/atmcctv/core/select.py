@@ -1,4 +1,5 @@
 """Best-frame selection: score order, temporal NMS, pose diversity."""
+
 from __future__ import annotations
 
 from .types import ScoredFace
@@ -16,8 +17,9 @@ def _three_quarter(f: ScoredFace) -> bool:
     return 25 <= _yaw(f) <= 50
 
 
-def select_best(faces: list[ScoredFace], top_k: int = 6, min_gap_s: float = 0.5,
-                only_searchable: bool = False) -> list[ScoredFace]:
+def select_best(
+    faces: list[ScoredFace], top_k: int = 6, min_gap_s: float = 0.5, only_searchable: bool = False
+) -> list[ScoredFace]:
     pool = [f for f in faces if f.q.searchable] if only_searchable else list(faces)
     order = sorted(pool, key=lambda f: -f.q.total)
     chosen: list[ScoredFace] = []
@@ -39,8 +41,17 @@ def select_best(faces: list[ScoredFace], top_k: int = 6, min_gap_s: float = 0.5,
                 continue
             victim = removable[0]
         rest = [c for c in chosen if c is not victim]
-        cand = next((f for f in order if cond(f) and f.q.grade in ("A", "B") and f not in chosen
-                     and not any(abs(f.obs.pts - c.obs.pts) < min_gap_s for c in rest)), None)
+        cand = next(
+            (
+                f
+                for f in order
+                if cond(f)
+                and f.q.grade in ("A", "B")
+                and f not in chosen
+                and not any(abs(f.obs.pts - c.obs.pts) < min_gap_s for c in rest)
+            ),
+            None,
+        )
         if cand is None:
             continue
         chosen = rest + [cand]

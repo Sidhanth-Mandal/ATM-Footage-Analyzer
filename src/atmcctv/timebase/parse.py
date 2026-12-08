@@ -8,6 +8,7 @@ Overlays seen in PS04 footage (and produced by `build_ps04.py`):
 `parse_candidates` returns every valid interpretation (day-first and month-first for ambiguous dates),
 because the date order is decided per clip from all reads together (`resolve_date_order`).
 """
+
 from __future__ import annotations
 
 import re
@@ -15,12 +16,37 @@ from dataclasses import dataclass
 from datetime import datetime
 
 # Characters OCR commonly returns for digits in DVR fonts.
-_DIGIT_FIX = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "U": "0", "I": "1", "l": "1", "|": "1",
-                            "i": "1", "T": "1", "J": "1", "!": "1", "S": "5", "s": "5", "B": "8", "Z": "2", "z": "2",
-                            "G": "6", "b": "6", "g": "9", "q": "9", "A": "4", "?": "7"})
+_DIGIT_FIX = str.maketrans(
+    {
+        "O": "0",
+        "o": "0",
+        "D": "0",
+        "Q": "0",
+        "U": "0",
+        "I": "1",
+        "l": "1",
+        "|": "1",
+        "i": "1",
+        "T": "1",
+        "J": "1",
+        "!": "1",
+        "S": "5",
+        "s": "5",
+        "B": "8",
+        "Z": "2",
+        "z": "2",
+        "G": "6",
+        "b": "6",
+        "g": "9",
+        "q": "9",
+        "A": "4",
+        "?": "7",
+    }
+)
 _SEP = "-/.:"
-_MONTHS = {m: i + 1 for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
-                                           "nov", "dec"])}
+_MONTHS = {
+    m: i + 1 for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"])
+}
 
 
 def fix_digits(text: str) -> str:
@@ -44,21 +70,29 @@ def fix_digits(text: str) -> str:
 
 
 _TIME = r"(?P<H>\d{1,2})\s?[:.]\s?(?P<M>\d{2})\s?[:.]\s?(?P<S>\d{2})(?:\s*(?P<ap>[AaPp][Mm]))?"
-_GAP = r"[^\d]{0,14}?"   # weekday tokens, spaces, '-' between date and time
+_GAP = r"[^\d]{0,14}?"  # weekday tokens, spaces, '-' between date and time
 PATTERNS = [
     ("YMD", re.compile(r"(?P<y>(?:19|20)\d{2})\s?[-/.]\s?(?P<a>\d{1,2})\s?[-/.]\s?(?P<b>\d{1,2})" + _GAP + _TIME)),
-    ("XXY", re.compile(r"(?<!\d)(?P<a>\d{1,2})\s?[-/.]\s?(?P<b>\d{1,2})\s?[-/.]\s?(?P<y>(?:19|20)\d{2})" + _GAP + _TIME)),
+    (
+        "XXY",
+        re.compile(r"(?<!\d)(?P<a>\d{1,2})\s?[-/.]\s?(?P<b>\d{1,2})\s?[-/.]\s?(?P<y>(?:19|20)\d{2})" + _GAP + _TIME),
+    ),
     ("XXy", re.compile(r"(?<!\d)(?P<a>\d{1,2})\s?[-/.]\s?(?P<b>\d{1,2})\s?[-/.]\s?(?P<y>\d{2})(?!\d)" + _GAP + _TIME)),
-    ("DbY", re.compile(r"(?<!\d)(?P<a>\d{1,2})\s?[-/ ]\s?(?P<mon>[A-Za-z]{3})[a-z]*\s?[-/ ]\s?(?P<y>\d{2,4})" + _GAP + _TIME)),
+    (
+        "DbY",
+        re.compile(
+            r"(?<!\d)(?P<a>\d{1,2})\s?[-/ ]\s?(?P<mon>[A-Za-z]{3})[a-z]*\s?[-/ ]\s?(?P<y>\d{2,4})" + _GAP + _TIME
+        ),
+    ),
 ]
 
 
 @dataclass(frozen=True)
 class Stamp:
-    dt: datetime          # naive camera-clock time
-    order: str            # "DMY" | "MDY" | "YMD" (how the date was read)
+    dt: datetime  # naive camera-clock time
+    order: str  # "DMY" | "MDY" | "YMD" (how the date was read)
     span: tuple[int, int]  # character span in the normalised text
-    text: str             # normalised text
+    text: str  # normalised text
 
 
 def _mk(y: int, mo: int, d: int, H: int, M: int, S: int, ap: str | None) -> datetime | None:
@@ -100,7 +134,7 @@ def parse_candidates(text: str) -> list[Stamp]:
                     if d:
                         out.append(Stamp(d, order, m.span(), t))
         if out:
-            break      # first pattern family that matches wins (YMD before XXY before XXy)
+            break  # first pattern family that matches wins (YMD before XXY before XXy)
     return out
 
 
@@ -131,7 +165,9 @@ def pick(cands: list[Stamp], order: str) -> Stamp | None:
     return None
 
 
-_TOD = re.compile(r"(?<!\d)(?P<H>[01]?\d|2[0-3])\s?:\s?(?P<M>[0-5]\d)\s?:\s?(?P<S>[0-5]\d)(?!\d)(?:\s*(?P<ap>[AaPp][Mm]))?")
+_TOD = re.compile(
+    r"(?<!\d)(?P<H>[01]?\d|2[0-3])\s?:\s?(?P<M>[0-5]\d)\s?:\s?(?P<S>[0-5]\d)(?!\d)(?:\s*(?P<ap>[AaPp][Mm]))?"
+)
 
 
 def parse_time_of_day(text: str) -> tuple[int, int, int] | None:

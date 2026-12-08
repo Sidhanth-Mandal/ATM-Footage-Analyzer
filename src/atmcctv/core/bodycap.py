@@ -8,6 +8,7 @@ Everything here runs inside the coarse pass on frames that are already decoded, 
 * `TamperMonitor` flags lens covering / spraying / defocus (edge-energy collapse or uniform occlusion).
 * `static_ghosts` / `is_ghost_track` reject person detections that never move (people printed on posters).
 """
+
 from __future__ import annotations
 
 import math
@@ -55,8 +56,8 @@ class Cand:
     q: float
     pts: float
     jpg: bytes
-    bbox: np.ndarray          # frame coords
-    kpts: np.ndarray          # (17, 3) frame coords
+    bbox: np.ndarray  # frame coords
+    kpts: np.ndarray  # (17, 3) frame coords
 
 
 class BodyCapture:
@@ -68,8 +69,9 @@ class BodyCapture:
         self.max_buckets = max_buckets
         self.cands: dict[int, dict[int, Cand]] = {}
 
-    def add_frame(self, frame: np.ndarray, pts: float, uids: list[int], boxes: np.ndarray, confs: np.ndarray,
-                  kpts: np.ndarray) -> None:
+    def add_frame(
+        self, frame: np.ndarray, pts: float, uids: list[int], boxes: np.ndarray, confs: np.ndarray, kpts: np.ndarray
+    ) -> None:
         H, W = frame.shape[:2]
         for i, u in enumerate(uids):
             x0, y0, x1, y1 = [int(round(float(v))) for v in boxes[i]]
@@ -93,8 +95,13 @@ class BodyCapture:
                 del per[worst]
             ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])
             if ok:
-                per[b] = Cand(q, float(pts), buf.tobytes(), np.array([x0, y0, x1, y1], np.float32),
-                              np.asarray(kpts[i], np.float32).copy())
+                per[b] = Cand(
+                    q,
+                    float(pts),
+                    buf.tobytes(),
+                    np.array([x0, y0, x1, y1], np.float32),
+                    np.asarray(kpts[i], np.float32).copy(),
+                )
 
     def for_uids(self, uids: set[int]) -> list[Cand]:
         out: list[Cand] = []
@@ -182,6 +189,7 @@ class SceneCapture:
 
 # ------------------------------------------------------------------ tamper
 
+
 def _edge_energy(g: np.ndarray) -> float:
     gx = cv2.absdiff(g[:, 1:], g[:, :-1])
     gy = cv2.absdiff(g[1:, :], g[:-1, :])
@@ -191,6 +199,7 @@ def _edge_energy(g: np.ndarray) -> float:
 @dataclass
 class TamperMonitor:
     """Camera obstruction check on 320x180 gray frames from the presence scan (CPU, ~0.3 ms/frame)."""
+
     min_dur_s: float = 2.5
     max_gap_s: float = 2.5
     hits: list[tuple[float, str, float]] = field(default_factory=list)
@@ -207,8 +216,12 @@ class TamperMonitor:
             hit = ("edge_density_collapse", round(1.0 - e / self._bg_edges, 3))
         else:
             gh, gw = 36, 64
-            low = sum(1 for r in range(5) for c in range(5)
-                      if float(np.std(g[r * gh:(r + 1) * gh, c * gw:(c + 1) * gw])) < 4.5)
+            low = sum(
+                1
+                for r in range(5)
+                for c in range(5)
+                if float(np.std(g[r * gh : (r + 1) * gh, c * gw : (c + 1) * gw])) < 4.5
+            )
             if low >= 22:
                 hit = ("uniform_occlusion", round(low / 25.0, 3))
         if hit:
@@ -228,15 +241,23 @@ class TamperMonitor:
                 groups.append([h])
         for g in groups:
             if g[-1][0] - g[0][0] >= self.min_dur_s:
-                out.append({"t_start": round(g[0][0], 2), "t_end": round(g[-1][0], 2), "reason": g[0][1],
-                            "score": round(float(np.mean([x[2] for x in g])), 3)})
+                out.append(
+                    {
+                        "t_start": round(g[0][0], 2),
+                        "t_end": round(g[-1][0], 2),
+                        "reason": g[0][1],
+                        "score": round(float(np.mean([x[2] for x in g])), 3),
+                    }
+                )
         return out
 
 
 # ------------------------------------------------------------------ static ghosts (posters)
 
-def static_ghosts(frame_boxes: list[np.ndarray], n_frames: int, min_frac: float = 0.6, min_n: int = 20,
-                  tol: float = 0.005) -> list[np.ndarray]:
+
+def static_ghosts(
+    frame_boxes: list[np.ndarray], n_frames: int, min_frac: float = 0.6, min_n: int = 20, tol: float = 0.005
+) -> list[np.ndarray]:
     """Normalised person boxes that sit still in >= min_frac of all scanned frames (posters, mannequins).
 
     frame_boxes: per scanned frame, an (N, 4) array of normalised xyxy boxes.

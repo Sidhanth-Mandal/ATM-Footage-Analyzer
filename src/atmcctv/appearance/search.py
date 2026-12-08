@@ -8,6 +8,7 @@ Score per person profile (weights renormalised over the parts the query actually
   keyword  0.14  Milvus BM25 over the Qwen3-VL description
   person   0.10  gender / age words ("man", "woman", "elderly")
 """
+
 from __future__ import annotations
 
 import math
@@ -19,15 +20,25 @@ import numpy as np
 from . import vocab as V
 
 GENDER_WORDS = V.GENDER_WORDS
-AGE_WORDS = {"old": "elderly", "elderly": "elderly", "aged": "elderly", "young": "young_adult", "boy": "child",
-             "girl": "child", "child": "child", "kid": "child", "teen": "young_adult", "teenager": "young_adult"}
+AGE_WORDS = {
+    "old": "elderly",
+    "elderly": "elderly",
+    "aged": "elderly",
+    "young": "young_adult",
+    "boy": "child",
+    "girl": "child",
+    "child": "child",
+    "kid": "child",
+    "teen": "young_adult",
+    "teenager": "young_adult",
+}
 
 
 @dataclass
 class Query:
     raw: str
     colour_constraints: list[tuple[list[str], str | None]] = field(default_factory=list)  # (colours, garment kind)
-    garments: list[tuple[str, list[str]]] = field(default_factory=list)                   # (query word, canon names)
+    garments: list[tuple[str, list[str]]] = field(default_factory=list)  # (query word, canon names)
     items: list[tuple[str, list[str]]] = field(default_factory=list)
     features: list[str] = field(default_factory=list)
     gender: str | None = None
@@ -48,7 +59,7 @@ def parse(q: str) -> Query:
     """Phrase-level parser. A colour binds to the next garment word ("blue shirt black pants")."""
     text = " " + re.sub(r"[^a-z0-9\- ]+", " ", q.lower()) + " "
     out = Query(raw=q)
-    spans: list[tuple[int, str, str, list[str]]] = []      # (pos, type, phrase, mapped)
+    spans: list[tuple[int, str, str, list[str]]] = []  # (pos, type, phrase, mapped)
     taken = [False] * len(text)
 
     entries = (
@@ -60,7 +71,7 @@ def parse(q: str) -> Query:
     entries.sort(key=lambda e: -len(e[0]))
     for phrase, typ, mapped in entries:
         for m in re.finditer(rf"(?<![a-z]){re.escape(phrase)}s?(?![a-z])", text):
-            if any(taken[m.start():m.end()]):
+            if any(taken[m.start() : m.end()]):
                 continue
             for i in range(m.start(), m.end()):
                 taken[i] = True
@@ -77,10 +88,10 @@ def parse(q: str) -> Query:
             pending = []
         elif typ == "item":
             out.items.append((phrase, mapped))
-            pending = []          # "red backpack": colour of an item, not of a garment (kept for visual/keyword)
+            pending = []  # "red backpack": colour of an item, not of a garment (kept for visual/keyword)
         elif typ == "feature":
             out.features.append(phrase)
-    for cols in pending:          # "man in blue": colour of whatever the person wears
+    for cols in pending:  # "man in blue": colour of whatever the person wears
         out.colour_constraints.append((cols, None))
     for w in re.findall(r"[a-z]+", text):
         if w in GENDER_WORDS and out.gender is None:
@@ -109,8 +120,12 @@ def colour_sim(targets: list[str], c: str | None) -> float:
 
 
 def _garment_hit(names: list[str], a: dict) -> tuple[float, str | None]:
-    slots = {"upper": a.get("upper_type"), "outer": a.get("outer_type"), "lower": a.get("lower_type"),
-             "footwear": a.get("footwear_type")}
+    slots = {
+        "upper": a.get("upper_type"),
+        "outer": a.get("outer_type"),
+        "lower": a.get("lower_type"),
+        "footwear": a.get("footwear_type"),
+    }
     attire = set(a.get("indian_attire") or [])
     for slot, val in slots.items():
         if not val:
@@ -138,14 +153,18 @@ def structured(q: Query, a: dict) -> dict:
             elif kind == "footwear":
                 cands = [("footwear", a.get("footwear_color"))]
             elif kind == "upper":
-                cands = [("upper", a.get("upper_color")), ("upper", a.get("upper_secondary_color")),
-                         ("outer", a.get("outer_color"))]
+                cands = [
+                    ("upper", a.get("upper_color")),
+                    ("upper", a.get("upper_secondary_color")),
+                    ("outer", a.get("outer_color")),
+                ]
             else:
                 cands = [(k, a.get(k + "_color")) for k in ("upper", "outer", "lower")]
             best, slot = 0.0, None
             for sl, c in cands:
-                sc = colour_sim(cols, c) * (0.85 if sl == "upper" and c == a.get("upper_secondary_color") and
-                                            c != a.get("upper_color") else 1.0)
+                sc = colour_sim(cols, c) * (
+                    0.85 if sl == "upper" and c == a.get("upper_secondary_color") and c != a.get("upper_color") else 1.0
+                )
                 if sc > best:
                     best, slot = sc, sl
             vals.append(best)
@@ -161,8 +180,7 @@ def structured(q: Query, a: dict) -> dict:
                 why.append(word)
         parts["garment"] = float(np.mean(vals))
     if q.items or q.concealment:
-        have = set(a.get("accessories") or []) | set(a.get("carried_objects") or []) | set(a.get("indian_attire")
-                                                                                           or [])
+        have = set(a.get("accessories") or []) | set(a.get("carried_objects") or []) | set(a.get("indian_attire") or [])
         vals = []
         for word, names in q.items:
             hit = any(n in have for n in names)

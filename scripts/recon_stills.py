@@ -7,6 +7,7 @@ stage 4 (restoration) and stage 5 (identity audit, labels, contact sheet) run un
 With --each every image is reconstructed on its own (stage 1 needs >= 2 views, so a single image is
 duplicated at a different pts; expect weak geometry).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -62,8 +63,17 @@ def build(paths_: list[Path]):
         img = cv2.imread(str(p))
         can, box = to_canvas(img)
         frames.append(can)
-        samples.append(TrackSample(pts=float(i), bbox=box, kpts=np.zeros((17, 3), np.float32), conf=1.0,
-                                   touches_top=False, face_bbox=box, face_iod=0.0))
+        samples.append(
+            TrackSample(
+                pts=float(i),
+                bbox=box,
+                kpts=np.zeros((17, 3), np.float32),
+                conf=1.0,
+                touches_top=False,
+                face_bbox=box,
+                face_iod=0.0,
+            )
+        )
     return StillSource(frames), PersonTrack(track_id=1, source="face", samples=samples)
 
 
@@ -87,17 +97,23 @@ def main() -> None:
     ap.add_argument("folder")
     ap.add_argument("--out", default="data/tmp/recon_stills")
     ap.add_argument("--each", action="store_true")
-    ap.add_argument("--min-det-conf", type=float, default=0.5,
-                    help="keyframe detector-confidence floor (pipeline default 0.5); lower it for very poor stills")
+    ap.add_argument(
+        "--min-det-conf",
+        type=float,
+        default=0.5,
+        help="keyframe detector-confidence floor (pipeline default 0.5); lower it for very poor stills",
+    )
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO)
     if a.min_det_conf != 0.5:
         from atmcctv.recon import keyframes as K
+
         orig = K._usable
 
         def relaxed(sf, min_iod):
             sf.obs.det_conf = max(sf.obs.det_conf, 0.5) if sf.obs.det_conf >= a.min_det_conf else sf.obs.det_conf
             return orig(sf, min_iod)
+
         K._usable = relaxed
     imgs = sorted(p for p in Path(a.folder).iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg"))
     cfg = load_config()

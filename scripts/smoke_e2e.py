@@ -6,6 +6,7 @@ Flow: login -> case -> upload transaction clip + gallery clips -> wait for inges
 add transaction -> ranked candidates -> confirm -> best frames -> enhance -> search -> review ->
 export PDF -> download -> verify audit chain.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -48,8 +49,11 @@ def main() -> None:
 
     def upload(path: str, kind: str) -> dict:
         with open(path, "rb") as f:
-            r = c.post(f"/cases/{case['id']}/clips", files={"file": (Path(path).name, f, "video/mp4")},
-                       data={"kind": kind, **({"atm_id": str(atm["id"])} if atm else {})})
+            r = c.post(
+                f"/cases/{case['id']}/clips",
+                files={"file": (Path(path).name, f, "video/mp4")},
+                data={"kind": kind, **({"atm_id": str(atm["id"])} if atm else {})},
+            )
         clip = ok(r)
         print(f"uploaded {Path(path).name} as {kind}: {clip['id']} sha256 {clip['orig_sha256'][:12]}")
         return clip
@@ -80,11 +84,29 @@ def main() -> None:
         sys.exit(f"timeout waiting for job {jid}")
 
     tc = wait_clip(txn_clip["id"], {"tracked"})
-    print("transaction clip tracked:", tc["n_tracks"], "tracks; time map", tc["timemap"]["method"], "start", tc["start_wall"])
+    print(
+        "transaction clip tracked:",
+        tc["n_tracks"],
+        "tracks; time map",
+        tc["timemap"]["method"],
+        "start",
+        tc["start_wall"],
+    )
     start = datetime.fromisoformat(tc["start_wall"]).replace(tzinfo=None)
-    txns = ok(c.post(f"/clips/{tc['id']}/transactions", json=[{
-        "txn_ref": "TXN-0001", "txn_time": (start + timedelta(seconds=4)).isoformat(), "amount": 5000,
-        "window_before_s": 90, "window_after_s": 30}]))
+    txns = ok(
+        c.post(
+            f"/clips/{tc['id']}/transactions",
+            json=[
+                {
+                    "txn_ref": "TXN-0001",
+                    "txn_time": (start + timedelta(seconds=4)).isoformat(),
+                    "amount": 5000,
+                    "window_before_s": 90,
+                    "window_after_s": 30,
+                }
+            ],
+        )
+    )
     txn = txns[0]
     print("transaction", txn["id"], "t_txn_pts", txn["t_txn_pts"])
     t0 = time.time()
@@ -104,7 +126,9 @@ def main() -> None:
     faces = ok(c.get(f"/tracks/{cands[0]['track_id']}/faces", params={"selected": True}))
     print(f"best frames: {len(faces)}")
     for f in faces:
-        print(f"  face {f['id']} total {f['total']:.1f} grade {f['grade']} flags {f['flags']} searchable {f['searchable']}")
+        print(
+            f"  face {f['id']} total {f['total']:.1f} grade {f['grade']} flags {f['flags']} searchable {f['searchable']}"
+        )
     assert faces, "no faces selected"
 
     enh = ok(c.post(f"/faces/{faces[0]['id']}/enhance", json={"method": "clahe", "params": {"clip": 2.0}}))
@@ -120,8 +144,10 @@ def main() -> None:
     if searchable:
         sr = ok(c.post("/search", json={"case_id": case["id"], "face_ids": searchable[:3]}))
         hits = sr["hits"]
-        print(f"search {sr['search_id']}: {len(hits)} hits, {len(sr['not_comparable'])} not comparable, "
-              f"bands {sr['bands']} calibrated={sr['calibrated']}")
+        print(
+            f"search {sr['search_id']}: {len(hits)} hits, {len(sr['not_comparable'])} not comparable, "
+            f"bands {sr['bands']} calibrated={sr['calibrated']}"
+        )
         for h in hits[:5]:
             print(f"  hit {h['id']} {h['clip_name']} track {h['track_no']} score {h['score']:.3f} {h['band']}")
         if hits:
@@ -129,9 +155,16 @@ def main() -> None:
     else:
         print("no searchable faces in the transaction clip (covered/poor faces): search skipped")
 
-    ex = ok(c.post(f"/cases/{case['id']}/exports", json={"face_ids": [f["id"] for f in faces],
-                                                         "search_hit_ids": [hits[0]["id"]] if hits else [],
-                                                         "include_enhanced": True}))
+    ex = ok(
+        c.post(
+            f"/cases/{case['id']}/exports",
+            json={
+                "face_ids": [f["id"] for f in faces],
+                "search_hit_ids": [hits[0]["id"]] if hits else [],
+                "include_enhanced": True,
+            },
+        )
+    )
     wait_job(ex["job_id"])
     r = c.get(f"/exports/{ex['id']}/download")
     if r.status_code != 200 or not r.content.startswith(b"%PDF"):

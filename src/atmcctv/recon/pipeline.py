@@ -1,6 +1,7 @@
-﻿"""Orchestrates one reconstruction: stage 1 in-process, stages 3 and 4 as isolated GPU subprocesses (separate
+"""Orchestrates one reconstruction: stage 1 in-process, stages 3 and 4 as isolated GPU subprocesses (separate
 venv, CUDA context destroyed on exit so the 8 GB GPU is fully reclaimed), stage 5 in-process.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -35,19 +36,30 @@ def _sha(p: Path) -> str:
     return h.hexdigest()
 
 
-def _run_ext(cfg, script: str, args: list[str], wd: Path, progress: Callable[[float, str], None] | None,
-             lo: float, hi: float) -> None:
+def _run_ext(
+    cfg, script: str, args: list[str], wd: Path, progress: Callable[[float, str], None] | None, lo: float, hi: float
+) -> None:
     py = Path(str(cfg.recon.python))
     if not py.exists():
         raise ReconError(f"reconstruction environment not found at {py} (see docs/face_reconstruction.md)")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
-    env.update({"PYTHONIOENCODING": "utf-8", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
-                "PYTHONUNBUFFERED": "1"})
+    env.update(
+        {"PYTHONIOENCODING": "utf-8", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
+    )
     cmd = [str(py), "-u", str(EXT / script), *args]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     logf = open(wd / f"{Path(script).stem}.log", "w", encoding="utf-8")
-    p = subprocess.Popen(cmd, cwd=str(wd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         encoding="utf-8", errors="replace", env=env, creationflags=flags)
+    p = subprocess.Popen(
+        cmd,
+        cwd=str(wd),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        creationflags=flags,
+    )
     timed_out = threading.Event()
 
     def _kill():
@@ -72,7 +84,7 @@ def _run_ext(cfg, script: str, args: list[str], wd: Path, progress: Callable[[fl
             elif "progress" in msg and progress:
                 progress(lo + (hi - lo) * float(msg["progress"]), str(msg.get("msg", "")))
         rc = p.wait()
-    except BaseException:          # cancellation (or anything else) -> never leave a GPU process behind
+    except BaseException:  # cancellation (or anything else) -> never leave a GPU process behind
         p.kill()
         p.wait()
         raise
@@ -82,21 +94,42 @@ def _run_ext(cfg, script: str, args: list[str], wd: Path, progress: Callable[[fl
     if timed_out.is_set():
         raise ReconError(f"{script} exceeded {cfg.recon.timeout_s}s")
     if rc != 0:
-        raise ReconError(f"{script} failed: {err or f'exit code {rc}, see {wd / (Path(script).stem + '.log')}'}")
+        raise ReconError(f"{script} failed: {err or f'exit code {rc}, see {wd / (Path(script).stem + ".log")}'}")
 
 
 def run_geom(cfg, wd: Path, progress=None, lo: float = 0.0, hi: float = 1.0) -> dict:
     rc = cfg.recon
-    _run_ext(cfg, "geom.py", ["--workdir", str(wd), "--rdf", str(rc.realdenseface_dir),
-                              "--uv_size", str(rc.uv_size), "--render_size", str(rc.render_size)],
-             wd, progress, lo, hi)
+    _run_ext(
+        cfg,
+        "geom.py",
+        [
+            "--workdir",
+            str(wd),
+            "--rdf",
+            str(rc.realdenseface_dir),
+            "--uv_size",
+            str(rc.uv_size),
+            "--render_size",
+            str(rc.render_size),
+        ],
+        wd,
+        progress,
+        lo,
+        hi,
+    )
     return json.loads((wd / "stage3.json").read_text(encoding="utf-8"))
 
 
 def restore_tasks(cfg) -> list[dict]:
     rc = cfg.recon
-    tasks = [{"name": "B_visual_codeformer", "method": "codeformer", "input": "stage3/A0_filled_512.png",
-              "w": float(rc.visual_codeformer_w)}]
+    tasks = [
+        {
+            "name": "B_visual_codeformer",
+            "method": "codeformer",
+            "input": "stage3/A0_filled_512.png",
+            "w": float(rc.visual_codeformer_w),
+        }
+    ]
     if osdface_ready(cfg):
         tasks.append({"name": "B_visual_osdface", "method": "osdface", "input": "stage3/A0_filled_512.png"})
     return tasks
@@ -119,36 +152,86 @@ def _safetensors_complete(p: Path) -> bool:
 
 def osdface_ready(cfg) -> bool:
     w = Path(str(cfg.recon.weights_dir))
-    need = [w / "osdface/associate_2.ckpt", w / "osdface/embedding_change_weights.pth",
-            w / "sd21-base/unet/config.json", w / "sd21-base/vae/config.json"]
-    return all(p.exists() for p in need) and all(_safetensors_complete(p) for p in (
-        w / "osdface/pytorch_lora_weights.safetensors", w / "sd21-base/unet/diffusion_pytorch_model.fp16.safetensors",
-        w / "sd21-base/vae/diffusion_pytorch_model.fp16.safetensors"))
+    need = [
+        w / "osdface/associate_2.ckpt",
+        w / "osdface/embedding_change_weights.pth",
+        w / "sd21-base/unet/config.json",
+        w / "sd21-base/vae/config.json",
+    ]
+    return all(p.exists() for p in need) and all(
+        _safetensors_complete(p)
+        for p in (
+            w / "osdface/pytorch_lora_weights.safetensors",
+            w / "sd21-base/unet/diffusion_pytorch_model.fp16.safetensors",
+            w / "sd21-base/vae/diffusion_pytorch_model.fp16.safetensors",
+        )
+    )
 
 
 def run_restore(cfg, wd: Path, progress=None, lo: float = 0.0, hi: float = 1.0) -> dict:
     rc = cfg.recon
     tf = wd / "stage4_tasks.json"
     tf.write_text(json.dumps(restore_tasks(cfg), indent=2), encoding="utf-8")
-    _run_ext(cfg, "restore.py", ["--workdir", str(wd), "--tasks", str(tf), "--codeformer", str(rc.codeformer_dir),
-                                 "--osdface", str(rc.osdface_dir), "--weights", str(rc.weights_dir)],
-             wd, progress, lo, hi)
+    _run_ext(
+        cfg,
+        "restore.py",
+        [
+            "--workdir",
+            str(wd),
+            "--tasks",
+            str(tf),
+            "--codeformer",
+            str(rc.codeformer_dir),
+            "--osdface",
+            str(rc.osdface_dir),
+            "--weights",
+            str(rc.weights_dir),
+        ],
+        wd,
+        progress,
+        lo,
+        hi,
+    )
     return json.loads((wd / "stage4.json").read_text(encoding="utf-8"))
-
 
 
 # name: (short label, banner title, colour, footer, track)
 OUTPUTS = {
-    "A0_fused": ("A0 fused frontal (observed pixels)", "RECONSTRUCTED FROM {n} CCTV FRAMES - NOT AN ORIGINAL IMAGE",
-                 V.AMBER, "Track A | hatched grey = never seen by the camera", "A"),
-    "A1_forensic": ("A1 fused + fine detail", "RECONSTRUCTED + GFPGAN fine detail - NOT AN ORIGINAL IMAGE",
-                    V.AMBER, "Track A | shape and tone from camera pixels, only fine texture added", "A"),
-    "B_visual_gfpgan": ("B GFPGAN v1.4", "AI-RESTORED (GFPGAN v1.4) - VISUAL AID ONLY, NOT EVIDENCE", V.RED,
-                        "Track B | unseen areas mirrored/inpainted, detail synthesised", "B"),
-    "B_visual_codeformer": ("B CodeFormer w={w}", "AI-RESTORED (CodeFormer w={w}) - VISUAL AID ONLY, NOT EVIDENCE",
-                            V.RED, "Track B | unseen areas mirrored/inpainted, detail synthesised", "B"),
-    "B_visual_osdface": ("B OSDFace", "AI-RESTORED (OSDFace one-step diffusion) - VISUAL AID ONLY, NOT EVIDENCE",
-                         V.RED, "Track B | unseen areas mirrored/inpainted, detail synthesised", "B"),
+    "A0_fused": (
+        "A0 fused frontal (observed pixels)",
+        "RECONSTRUCTED FROM {n} CCTV FRAMES - NOT AN ORIGINAL IMAGE",
+        V.AMBER,
+        "Track A | hatched grey = never seen by the camera",
+        "A",
+    ),
+    "A1_forensic": (
+        "A1 fused + fine detail",
+        "RECONSTRUCTED + GFPGAN fine detail - NOT AN ORIGINAL IMAGE",
+        V.AMBER,
+        "Track A | shape and tone from camera pixels, only fine texture added",
+        "A",
+    ),
+    "B_visual_gfpgan": (
+        "B GFPGAN v1.4",
+        "AI-RESTORED (GFPGAN v1.4) - VISUAL AID ONLY, NOT EVIDENCE",
+        V.RED,
+        "Track B | unseen areas mirrored/inpainted, detail synthesised",
+        "B",
+    ),
+    "B_visual_codeformer": (
+        "B CodeFormer w={w}",
+        "AI-RESTORED (CodeFormer w={w}) - VISUAL AID ONLY, NOT EVIDENCE",
+        V.RED,
+        "Track B | unseen areas mirrored/inpainted, detail synthesised",
+        "B",
+    ),
+    "B_visual_osdface": (
+        "B OSDFace",
+        "AI-RESTORED (OSDFace one-step diffusion) - VISUAL AID ONLY, NOT EVIDENCE",
+        V.RED,
+        "Track B | unseen areas mirrored/inpainted, detail synthesised",
+        "B",
+    ),
 }
 
 
@@ -179,8 +262,9 @@ def finalize(cfg, registry, wd: Path, context: dict, progress=None, lo: float = 
     vc = rc.verify
     man = json.loads((wd / "stage1.json").read_text(encoding="utf-8"))
     geom = json.loads((wd / "stage3.json").read_text(encoding="utf-8"))
-    rest = json.loads((wd / "stage4.json").read_text(encoding="utf-8")) if (wd / "stage4.json").exists() \
-        else {"tasks": {}}
+    rest = (
+        json.loads((wd / "stage4.json").read_text(encoding="utf-8")) if (wd / "stage4.json").exists() else {"tasks": {}}
+    )
     s3 = wd / "stage3"
     a0 = cv2.imread(str(s3 / "A0_512.png"))
     a0f = cv2.imread(str(s3 / "A0_filled_512.png"))
@@ -207,8 +291,11 @@ def finalize(cfg, registry, wd: Path, context: dict, progress=None, lo: float = 
     a1 = _detail_transfer(a0f, gf, float(rc.forensic_detail_sigma))
     a1 = (a1.astype(np.float32) * seen + a0.astype(np.float32) * (1 - seen)).round().astype(np.uint8)
     a1_aud = aud.score(_detail_transfer(a0f, gf, float(rc.forensic_detail_sigma)))
-    clean["A1_forensic"] = (a1, a1_aud, {"method": "detail_transfer", "detail_source": "gfpgan_v1.4_onnx",
-                                         "sigma_px": float(rc.forensic_detail_sigma)})
+    clean["A1_forensic"] = (
+        a1,
+        a1_aud,
+        {"method": "detail_transfer", "detail_source": "gfpgan_v1.4_onnx", "sigma_px": float(rc.forensic_detail_sigma)},
+    )
     # B: closed loop. Full strength first; on identity drift, blend back towards A0 and re-audit.
     for name, (img, params) in raw_b.items():
         tried = []
@@ -243,23 +330,43 @@ def finalize(cfg, registry, wd: Path, context: dict, progress=None, lo: float = 
         extra = f" | blended {params['blend_alpha']:.2f} with A0" if params.get("blend_alpha", 1.0) < 1.0 else ""
         foot = f"{footer} | audit {verdict}{extra}"
         lab = V.label(img, title.format(n=n_used, w=w), foot, colour)
-        meta = {"output": name, "track": track, "params": params, "audit": a, "source_frames_sha256": src_hashes,
-                "context": context, "warning": "Reconstruction from multiple CCTV frames. Not an original image. "
-                                               "Investigative visual aid only; never used for matching."}
+        meta = {
+            "output": name,
+            "track": track,
+            "params": params,
+            "audit": a,
+            "source_frames_sha256": src_hashes,
+            "context": context,
+            "warning": "Reconstruction from multiple CCTV frames. Not an original image. "
+            "Investigative visual aid only; never used for matching.",
+        }
         p = final_dir / f"{name}.png"
         p.write_bytes(V.png_bytes(lab, meta))
-        finals[name] = {"short": short.format(w=w), "track": track, "path": f"final/{name}.png",
-                        "clean": f"clean/{name}.png", "sha256": _sha(p), "audit": a, "params": params}
+        finals[name] = {
+            "short": short.format(w=w),
+            "track": track,
+            "path": f"final/{name}.png",
+            "clean": f"clean/{name}.png",
+            "sha256": _sha(p),
+            "audit": a,
+            "params": params,
+        }
     cov = cv2.imread(str(s3 / "coverage_512.png"))
-    cov_l = V.label(cov, "COVERAGE: how well each part of the face was seen", "dark blue = never seen, red = seen "
-                    "well in several views", V.GREY)
+    cov_l = V.label(
+        cov,
+        "COVERAGE: how well each part of the face was seen",
+        "dark blue = never seen, red = seen well in several views",
+        V.GREY,
+    )
     (final_dir / "coverage.png").write_bytes(V.png_bytes(cov_l, {"output": "coverage"}))
     if progress:
         progress(lo + 0.85 * (hi - lo), "contact sheet")
     header = f"Track {context.get('track_no', '?')} | {context.get('clip', '')} | {n_used} keyframes used"
-    sub = (f"facial coverage {geom['facial_uv_coverage_ratio']:.0%} | mirror-filled {geom['mirror_filled_ratio']:.0%}"
-           f" | inpainted {geom['inpainted_ratio']:.0%} | reconstruction agreement "
-           f"{aud.baseline['reconstruction_agreement']:.2f} ({aud.baseline['reconstruction_confidence']})")
+    sub = (
+        f"facial coverage {geom['facial_uv_coverage_ratio']:.0%} | mirror-filled {geom['mirror_filled_ratio']:.0%}"
+        f" | inpainted {geom['inpainted_ratio']:.0%} | reconstruction agreement "
+        f"{aud.baseline['reconstruction_agreement']:.2f} ({aud.baseline['reconstruction_confidence']})"
+    )
     sheet = V.contact_sheet(wd, man, geom, finals, header, sub)
     (final_dir / "contact_sheet.png").write_bytes(V.png_bytes(sheet, {"output": "contact_sheet"}))
 
@@ -274,22 +381,55 @@ def finalize(cfg, registry, wd: Path, context: dict, progress=None, lo: float = 
         "reconstruction": aud.baseline,
         "coverage": {"path": "final/coverage.png", "sha256": _sha(final_dir / "coverage.png")},
         "contact_sheet": {"path": "final/contact_sheet.png", "sha256": _sha(final_dir / "contact_sheet.png")},
-        "keyframes": [{k: kf[k] for k in ("index", "pts", "frame_idx", "yaw", "pitch", "roll", "pose_bin", "iod",
-                                          "fiqa_raw", "quality_total", "grade", "utility", "crop_path", "flags")}
-                      | {"used": kf["index"] in geom["used_keyframes"],
-                         **{k: v for k, v in geom["per_keyframe"][kf["index"]].items() if k != "kf"}}
-                      for kf in man["keyframes"]],
+        "keyframes": [
+            {
+                k: kf[k]
+                for k in (
+                    "index",
+                    "pts",
+                    "frame_idx",
+                    "yaw",
+                    "pitch",
+                    "roll",
+                    "pose_bin",
+                    "iod",
+                    "fiqa_raw",
+                    "quality_total",
+                    "grade",
+                    "utility",
+                    "crop_path",
+                    "flags",
+                )
+            }
+            | {
+                "used": kf["index"] in geom["used_keyframes"],
+                **{k: v for k, v in geom["per_keyframe"][kf["index"]].items() if k != "kf"},
+            }
+            for kf in man["keyframes"]
+        ],
         "pose_bins": man["pose_bins"],
-        "faces_detected": man["faces_detected"], "faces_scored": man["faces_scored"],
-        "geometry": {k: geom[k] for k in ("geometry_engine", "camera_fov_y_deg", "facial_uv_coverage_ratio",
-                                          "mirror_filled_ratio", "inpainted_ratio", "peak_vram_mb", "elapsed_s")},
+        "faces_detected": man["faces_detected"],
+        "faces_scored": man["faces_scored"],
+        "geometry": {
+            k: geom[k]
+            for k in (
+                "geometry_engine",
+                "camera_fov_y_deg",
+                "facial_uv_coverage_ratio",
+                "mirror_filled_ratio",
+                "inpainted_ratio",
+                "peak_vram_mb",
+                "elapsed_s",
+            )
+        },
         "restoration": {k: {kk: vv for kk, vv in v.items() if kk != "trace"} for k, v in rest.get("tasks", {}).items()},
         "identity_baseline": man["identity"],
         "audit_policy": {k: (float(v) if isinstance(v, (int, float)) else v) for k, v in vc.items()},
-        "notes": ["Visual aid for investigators. Not an original image and never embedded, indexed or searched.",
-                  "Track A keeps the camera's pixels (fused from several angles onto one face model).",
-                  "Track B adds AI-generated detail and fills unseen areas; use it only with Track A and the "
-                  "source frames."],
+        "notes": [
+            "Visual aid for investigators. Not an original image and never embedded, indexed or searched.",
+            "Track A keeps the camera's pixels (fused from several angles onto one face model).",
+            "Track B adds AI-generated detail and fills unseen areas; use it only with Track A and the source frames.",
+        ],
     }
     (wd / "manifest.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     if progress:

@@ -1,4 +1,5 @@
 """Video -> face extraction -> Milvus face similarity matching (no Qwen VLM)."""
+
 from __future__ import annotations
 
 import logging
@@ -177,20 +178,22 @@ def run_video_face_search(search_id: str, ctx) -> dict:
     track_entries: list[tuple[dict, np.ndarray | None]] = []
 
     for pt in small:
-        track_entries.append((
-            {
-                "track_no": pt.track_id,
-                "source": pt.source,
-                "t_start": round(float(pt.t_start), 2),
-                "t_end": round(float(pt.t_end), 2),
-                "faces_scored": 0,
-                "searchable_count": 0,
-                "skipped_reason": f"person box shorter than {min_h:.0f} px (face too small)",
-                "best_faces": [],
-                "matches": [],
-            },
-            None,
-        ))
+        track_entries.append(
+            (
+                {
+                    "track_no": pt.track_id,
+                    "source": pt.source,
+                    "t_start": round(float(pt.t_start), 2),
+                    "t_end": round(float(pt.t_end), 2),
+                    "faces_scored": 0,
+                    "searchable_count": 0,
+                    "skipped_reason": f"person box shorter than {min_h:.0f} px (face too small)",
+                    "best_faces": [],
+                    "matches": [],
+                },
+                None,
+            )
+        )
 
     for i, pt in enumerate(big):
         ctx.progress(0.78 + 0.08 * i / max(1, len(big)), f"scoring faces for person {i + 1}/{len(big)}")
@@ -200,10 +203,7 @@ def run_video_face_search(search_id: str, ctx) -> dict:
         picks = select_best(scored, int(cfg.select.top_k), float(cfg.select.min_gap_s), only_searchable=True)
         show = picks or select_best(scored, 3, float(cfg.select.min_gap_s), only_searchable=False)
 
-        best_faces = [
-            _serialize_query_face(f"t{pt.track_id}_f{j}", search_id, sf, fdir)
-            for j, sf in enumerate(show)
-        ]
+        best_faces = [_serialize_query_face(f"t{pt.track_id}_f{j}", search_id, sf, fdir) for j, sf in enumerate(show)]
 
         q_tmpl = None
         skipped_reason = None
@@ -219,20 +219,22 @@ def run_video_face_search(search_id: str, ctx) -> dict:
         else:
             skipped_reason = "no face detected" if not scored else "no searchable face (grade C or covered)"
 
-        track_entries.append((
-            {
-                "track_no": pt.track_id,
-                "source": pt.source,
-                "t_start": round(float(pt.t_start), 2),
-                "t_end": round(float(pt.t_end), 2),
-                "faces_scored": len(scored),
-                "searchable_count": sum(1 for f in scored if f.q.searchable),
-                "skipped_reason": skipped_reason,
-                "best_faces": best_faces,
-                "matches": [],
-            },
-            q_tmpl,
-        ))
+        track_entries.append(
+            (
+                {
+                    "track_no": pt.track_id,
+                    "source": pt.source,
+                    "t_start": round(float(pt.t_start), 2),
+                    "t_end": round(float(pt.t_end), 2),
+                    "faces_scored": len(scored),
+                    "searchable_count": sum(1 for f in scored if f.q.searchable),
+                    "skipped_reason": skipped_reason,
+                    "best_faces": best_faces,
+                    "matches": [],
+                },
+                q_tmpl,
+            )
+        )
 
     ctx.progress(0.88, "matching extracted face embeddings against Milvus database")
     idx = FaceIndex()
@@ -294,20 +296,24 @@ def run_video_face_search(search_id: str, ctx) -> dict:
                     face_items.append(_db_face_brief(f, sim))
                 face_items.sort(key=lambda x: -(x["score"] if x["score"] is not None else -1.0))
 
-                matches.append({
-                    "track_id": tr.id,
-                    "track_no": tr.track_no,
-                    "clip_id": clip.id,
-                    "clip_name": clip.orig_name,
-                    "case_id": clip.case_id,
-                    "case_ref": case.ref_no if case else "",
-                    "case_title": case.title if case else "",
-                    "score": round(score, 4),
-                    "band": band_of(score, bands) or "low",
-                    "template_sim": round(float(r["template_sim"]), 4) if r.get("template_sim") is not None else None,
-                    "top3_mean": round(float(r["top3_mean"]), 4) if r.get("top3_mean") is not None else None,
-                    "faces": face_items,
-                })
+                matches.append(
+                    {
+                        "track_id": tr.id,
+                        "track_no": tr.track_no,
+                        "clip_id": clip.id,
+                        "clip_name": clip.orig_name,
+                        "case_id": clip.case_id,
+                        "case_ref": case.ref_no if case else "",
+                        "case_title": case.title if case else "",
+                        "score": round(score, 4),
+                        "band": band_of(score, bands) or "low",
+                        "template_sim": round(float(r["template_sim"]), 4)
+                        if r.get("template_sim") is not None
+                        else None,
+                        "top3_mean": round(float(r["top3_mean"]), 4) if r.get("top3_mean") is not None else None,
+                        "faces": face_items,
+                    }
+                )
                 if len(matches) >= MAX_MATCHES_PER_TRACK:
                     break
             entry["matches"] = matches

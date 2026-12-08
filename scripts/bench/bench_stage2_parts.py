@@ -1,4 +1,5 @@
 """Break down stage-2 coarse cost: decode (PyAV vs FFmpeg pipe), pose+track, SCRFD."""
+
 from __future__ import annotations
 
 import sys
@@ -34,13 +35,23 @@ m = reg.person_pose()
 tr = _tracker_yaml(cfg)
 t = time.perf_counter()
 for i, f in enumerate(frames):
-    m.track(f, persist=i > 0, tracker=tr, classes=[0], conf=0.3, quantize=reg.precision, verbose=False, imgsz=640,
-            device=reg.device)
+    m.track(
+        f,
+        persist=i > 0,
+        tracker=tr,
+        classes=[0],
+        conf=0.3,
+        quantize=reg.precision,
+        verbose=False,
+        imgsz=640,
+        device=reg.device,
+    )
 t_track = time.perf_counter() - t
 t = time.perf_counter()
 for i in range(0, len(frames), 16):
-    m.predict(frames[i:i + 16], classes=[0], conf=0.3, quantize=reg.precision, verbose=False, imgsz=640,
-              device=reg.device)
+    m.predict(
+        frames[i : i + 16], classes=[0], conf=0.3, quantize=reg.precision, verbose=False, imgsz=640, device=reg.device
+    )
 t_pred = time.perf_counter() - t
 fd = reg.face_det()
 t = time.perf_counter()
@@ -48,5 +59,7 @@ for f in frames:
     fd.detect(f)
 t_face = time.perf_counter() - t
 n = len(frames)
-print(f"track b1={t_track:.1f}s ({n / t_track:.0f} fps)  predict b16={t_pred:.1f}s ({n / t_pred:.0f} fps)  "
-      f"scrfd={t_face:.1f}s ({n / t_face:.0f} fps)")
+print(
+    f"track b1={t_track:.1f}s ({n / t_track:.0f} fps)  predict b16={t_pred:.1f}s ({n / t_pred:.0f} fps)  "
+    f"scrfd={t_face:.1f}s ({n / t_face:.0f} fps)"
+)

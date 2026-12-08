@@ -1,4 +1,5 @@
 """Does the JSON-schema grammar limit decode speed? Time one crop with/without response_format, 1 and 4 slots."""
+
 import glob
 import sys
 import time
@@ -20,15 +21,24 @@ vlm.start()
 
 
 def with_schema(im):
-    return vlm.chat_json(V.CLOTHING_SYSTEM, P.clothing_request([im], "RGB_VISIBLE", "FULL_BODY"), V.CLOTHING_SCHEMA, 420)
+    return vlm.chat_json(
+        V.CLOTHING_SYSTEM, P.clothing_request([im], "RGB_VISIBLE", "FULL_BODY"), V.CLOTHING_SCHEMA, 420
+    )
 
 
 def no_schema(im):
     c = P.clothing_request([im], "RGB_VISIBLE", "FULL_BODY")
-    c[-1]["text"] += " Reply with one JSON object with these keys: " + ", ".join(
-        V.CLOTHING_SCHEMA["schema"]["required"]) + "."
-    raw = vlm._post({"messages": [{"role": "system", "content": V.CLOTHING_SYSTEM}, {"role": "user", "content": c}],
-                     "response_format": {"type": "json_object"}, "temperature": 0.05, "max_tokens": 420})
+    c[-1]["text"] += (
+        " Reply with one JSON object with these keys: " + ", ".join(V.CLOTHING_SCHEMA["schema"]["required"]) + "."
+    )
+    raw = vlm._post(
+        {
+            "messages": [{"role": "system", "content": V.CLOTHING_SYSTEM}, {"role": "user", "content": c}],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.05,
+            "max_tokens": 420,
+        }
+    )
     return raw
 
 

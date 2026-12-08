@@ -1,11 +1,12 @@
 """Complaint brief (PS04 `04_cases/Vxx_complaint.md`).
 
-    # Complaint V01: unauthorised ATM withdrawals
-    **Complainant:** Ramesh Kumar (demo)  ·  **Card:** 4591XXXXXXXX2231  ·  **Reported:** 14-10-2026 18:41
-    | Date & time (bank) | ATM ID | Location | Amount | RRN |
-    |---|---|---|---|---|
-    | 14-10-2026 13:22:36 | JPR0142 | MI Road, Jaipur | ₹10,000 | 628713004512 |
+# Complaint V01: unauthorised ATM withdrawals
+**Complainant:** Ramesh Kumar (demo)  ·  **Card:** 4591XXXXXXXX2231  ·  **Reported:** 14-10-2026 18:41
+| Date & time (bank) | ATM ID | Location | Amount | RRN |
+|---|---|---|---|---|
+| 14-10-2026 13:22:36 | JPR0142 | MI Road, Jaipur | ₹10,000 | 628713004512 |
 """
+
 from __future__ import annotations
 
 import re
@@ -69,8 +70,11 @@ def parse_complaint(text: str, complaint_id: str = "") -> Complaint:
         if len(cells) < 5 or not re.match(r"\d", cells[0]):
             continue
         amt = re.sub(r"[^\d.]", "", cells[3])
-        c.rows.append(ComplaintRow(_t(cells[0]), cells[1].upper(), cells[2], float(amt) if amt else None,
-                                   re.sub(r"\D", "", cells[4])))
+        c.rows.append(
+            ComplaintRow(
+                _t(cells[0]), cells[1].upper(), cells[2], float(amt) if amt else None, re.sub(r"\D", "", cells[4])
+            )
+        )
     return c
 
 

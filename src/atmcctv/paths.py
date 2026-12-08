@@ -1,4 +1,5 @@
 """File layout under data/ (paths are stored relative to data/ in the DB)."""
+
 from __future__ import annotations
 
 from pathlib import Path

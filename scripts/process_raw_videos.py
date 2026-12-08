@@ -9,6 +9,7 @@ Usage:
   .venv\\Scripts\\python.exe scripts\\process_raw_videos.py --metadata-only
   .venv\\Scripts\\python.exe scripts\\process_raw_videos.py --limit 10
 """
+
 from __future__ import annotations
 
 import argparse
@@ -61,27 +62,29 @@ def extract_metadata(raw_dir: Path, out_dir: Path) -> list[dict]:
         ct = (fmt.get("tags") or {}).get("creation_time") or (
             (vs.get("tags") or {}).get("creation_time") if vs else None
         )
-        rows.append({
-            "rel_path": str(p.relative_to(raw_dir)),
-            "abs_path": str(p),
-            "filename": p.name,
-            "ext": p.suffix.lower(),
-            "size_bytes": p.stat().st_size,
-            "size_mb": round(p.stat().st_size / (1024 * 1024), 2),
-            "sha256": sha256_file(p),
-            "duration_s": round(float(dur or 0.0), 3),
-            "format_name": fmt.get("format_name"),
-            "video_codec": vs.get("codec_name") if vs else None,
-            "profile": vs.get("profile") if vs else None,
-            "width": int(vs.get("width") or 0) if vs else 0,
-            "height": int(vs.get("height") or 0) if vs else 0,
-            "r_fps": round(_fraction(vs.get("r_frame_rate")), 3) if vs else 0.0,
-            "avg_fps": round(_fraction(vs.get("avg_frame_rate")), 3) if vs else 0.0,
-            "nb_frames": int(vs["nb_frames"]) if vs and str(vs.get("nb_frames", "")).isdigit() else None,
-            "has_audio": any(s.get("codec_type") == "audio" for s in (info or {}).get("streams", [])),
-            "creation_time": ct,
-            "has_video": vs is not None,
-        })
+        rows.append(
+            {
+                "rel_path": str(p.relative_to(raw_dir)),
+                "abs_path": str(p),
+                "filename": p.name,
+                "ext": p.suffix.lower(),
+                "size_bytes": p.stat().st_size,
+                "size_mb": round(p.stat().st_size / (1024 * 1024), 2),
+                "sha256": sha256_file(p),
+                "duration_s": round(float(dur or 0.0), 3),
+                "format_name": fmt.get("format_name"),
+                "video_codec": vs.get("codec_name") if vs else None,
+                "profile": vs.get("profile") if vs else None,
+                "width": int(vs.get("width") or 0) if vs else 0,
+                "height": int(vs.get("height") or 0) if vs else 0,
+                "r_fps": round(_fraction(vs.get("r_frame_rate")), 3) if vs else 0.0,
+                "avg_fps": round(_fraction(vs.get("avg_frame_rate")), 3) if vs else 0.0,
+                "nb_frames": int(vs["nb_frames"]) if vs and str(vs.get("nb_frames", "")).isdigit() else None,
+                "has_audio": any(s.get("codec_type") == "audio" for s in (info or {}).get("streams", [])),
+                "creation_time": ct,
+                "has_video": vs is not None,
+            }
+        )
     rows.sort(key=lambda r: (not r["has_video"], r["duration_s"] <= 0, r["duration_s"], r["size_bytes"]))
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "raw_videos_metadata.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
@@ -121,11 +124,19 @@ def wait_for_clip(case_id: str, clip_id: str, poll_s: float = 2.0) -> tuple[str,
         if not pending:
             with read_session() as s:
                 c = s.get(Clip, clip_id)
-                jobs = [j for j in s.exec(select(Job).where(Job.case_id == case_id).order_by(Job.id)).all()
-                        if (j.payload_json or {}).get("clip_id") == clip_id]
+                jobs = [
+                    j
+                    for j in s.exec(select(Job).where(Job.case_id == case_id).order_by(Job.id)).all()
+                    if (j.payload_json or {}).get("clip_id") == clip_id
+                ]
                 summary = [
-                    {"id": j.id, "type": j.type, "status": j.status,
-                     "elapsed_s": (j.result_json or {}).get("elapsed_s"), "message": j.message}
+                    {
+                        "id": j.id,
+                        "type": j.type,
+                        "status": j.status,
+                        "elapsed_s": (j.result_json or {}).get("elapsed_s"),
+                        "message": j.message,
+                    }
                     for j in jobs
                 ]
                 return (c.status if c else "missing"), summary
@@ -142,8 +153,11 @@ def clip_stats(clip_id: str) -> dict[str, int]:
     with read_session() as s:
         return {
             "profiles": len(s.exec(select(PersonProfile).where(PersonProfile.clip_id == clip_id)).all()),
-            "described": len(s.exec(select(PersonProfile).where(
-                PersonProfile.clip_id == clip_id, PersonProfile.status == "described")).all()),
+            "described": len(
+                s.exec(
+                    select(PersonProfile).where(PersonProfile.clip_id == clip_id, PersonProfile.status == "described")
+                ).all()
+            ),
             "episodes": len(s.exec(select(Episode).where(Episode.clip_id == clip_id)).all()),
             "faces": len(s.exec(select(FaceRow).where(FaceRow.clip_id == clip_id)).all()),
             "templates": len(s.exec(select(Template)).all()),
@@ -187,18 +201,24 @@ def main() -> None:
             if existing:
                 pending = clip_jobs_pending(case_id, existing.id)
                 if pending:
-                    print(f"[{idx}/{len(unique_rows)}] waiting for in-progress clip {existing.orig_name} ({existing.id})",
-                          flush=True)
+                    print(
+                        f"[{idx}/{len(unique_rows)}] waiting for in-progress clip {existing.orig_name} ({existing.id})",
+                        flush=True,
+                    )
                     st, jobs = wait_for_clip(case_id, existing.id)
-                    print(f"  done: status={st} jobs={[(j['type'], j['status'], j['elapsed_s']) for j in jobs]} "
-                          f"milvus={milvus_counts()}", flush=True)
+                    print(
+                        f"  done: status={st} jobs={[(j['type'], j['status'], j['elapsed_s']) for j in jobs]} "
+                        f"milvus={milvus_counts()}",
+                        flush=True,
+                    )
                     continue
                 if existing.status == "indexed":
                     print(f"[{idx}/{len(unique_rows)}] [already indexed] {r['rel_path']}", flush=True)
                     continue
                 if existing.status == "failed" and not args.retry_failed:
-                    print(f"[{idx}/{len(unique_rows)}] [skip failed] {r['rel_path']} ({existing.error_json})",
-                          flush=True)
+                    print(
+                        f"[{idx}/{len(unique_rows)}] [skip failed] {r['rel_path']} ({existing.error_json})", flush=True
+                    )
                     continue
 
         if args.limit and processed >= args.limit:
@@ -216,8 +236,13 @@ def main() -> None:
                 enqueue(s, "ingest", {"clip_id": clip_id}, case_id=case_id, user_id=uid)
             else:
                 c = Clip(
-                    case_id=case_id, kind="gallery", orig_name=r["filename"], orig_path="",
-                    orig_sha256=r["sha256"], size=r["size_bytes"], status="uploaded",
+                    case_id=case_id,
+                    kind="gallery",
+                    orig_name=r["filename"],
+                    orig_path="",
+                    orig_sha256=r["sha256"],
+                    size=r["size_bytes"],
+                    status="uploaded",
                 )
                 s.add(c)
                 s.flush()
@@ -228,21 +253,34 @@ def main() -> None:
                 c.orig_path = paths.rel(dest)
                 enqueue(s, "ingest", {"clip_id": clip_id}, case_id=case_id, user_id=uid)
 
-        print(f"[{idx}/{len(unique_rows)}] started {r['rel_path']} ({r['duration_s']}s, {r['size_mb']} MB) "
-              f"clip={clip_id}", flush=True)
+        print(
+            f"[{idx}/{len(unique_rows)}] started {r['rel_path']} ({r['duration_s']}s, {r['size_mb']} MB) "
+            f"clip={clip_id}",
+            flush=True,
+        )
         status, jobs = wait_for_clip(case_id, clip_id)
         wall = round(time.perf_counter() - t0, 1)
         stats = clip_stats(clip_id)
         mv = milvus_counts()
         rec = {
-            "index": idx, "total": len(unique_rows), "clip_id": clip_id, "rel_path": r["rel_path"],
-            "duration_s": r["duration_s"], "status": status, "wall_s": wall, "stats": stats,
-            "milvus": mv, "jobs": jobs,
+            "index": idx,
+            "total": len(unique_rows),
+            "clip_id": clip_id,
+            "rel_path": r["rel_path"],
+            "duration_s": r["duration_s"],
+            "status": status,
+            "wall_s": wall,
+            "stats": stats,
+            "milvus": mv,
+            "jobs": jobs,
         }
         with open(prog_log, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
-        print(f"  -> {status} in {wall}s | people={stats['described']}/{stats['profiles']} "
-              f"episodes={stats['episodes']} faces={stats['faces']} | milvus={mv}", flush=True)
+        print(
+            f"  -> {status} in {wall}s | people={stats['described']}/{stats['profiles']} "
+            f"episodes={stats['episodes']} faces={stats['faces']} | milvus={mv}",
+            flush=True,
+        )
         processed += 1
 
 

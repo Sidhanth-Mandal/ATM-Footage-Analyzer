@@ -1,4 +1,5 @@
 """Optional, clearly labelled enhancement. Output is never embedded or used for matching."""
+
 from __future__ import annotations
 
 import io
@@ -12,8 +13,19 @@ from PIL.PngImagePlugin import PngInfo
 METHODS = ("clahe", "gamma", "gfpgan_v1.4_onnx")
 
 # FFHQ 512 five-point template (eyes, nose, mouth corners), normalised
-FFHQ_512 = np.array([[0.37691676, 0.46864664], [0.62285697, 0.46912813], [0.50123859, 0.61331904],
-                     [0.39308822, 0.72541100], [0.61150205, 0.72490465]], np.float32) * 512
+FFHQ_512 = (
+    np.array(
+        [
+            [0.37691676, 0.46864664],
+            [0.62285697, 0.46912813],
+            [0.50123859, 0.61331904],
+            [0.39308822, 0.72541100],
+            [0.61150205, 0.72490465],
+        ],
+        np.float32,
+    )
+    * 512
+)
 
 
 def clahe(img: np.ndarray, clip: float = 2.0) -> np.ndarray:
@@ -63,14 +75,17 @@ def add_banner(img: np.ndarray, method: str) -> np.ndarray:
     th = int(34 * scale) + 10
     bar = np.zeros((th, w, 3), np.uint8)
     bar[:] = (0, 0, 200)
-    cv2.putText(bar, text, (8, th - 12), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), max(1, int(2 * scale)),
-                cv2.LINE_AA)
+    cv2.putText(
+        bar, text, (8, th - 12), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), max(1, int(2 * scale)), cv2.LINE_AA
+    )
     out = np.concatenate([bar, img, bar], axis=0)
     cv2.rectangle(out, (0, 0), (out.shape[1] - 1, out.shape[0] - 1), (0, 0, 200), 3)
     return out
 
 
-def enhance(method: str, crop: np.ndarray, lmk_crop: np.ndarray | None, params: dict, gfpgan_session=None) -> np.ndarray:
+def enhance(
+    method: str, crop: np.ndarray, lmk_crop: np.ndarray | None, params: dict, gfpgan_session=None
+) -> np.ndarray:
     if method == "clahe":
         out = clahe(crop, params.get("clip", 2.0))
     elif method == "gamma":

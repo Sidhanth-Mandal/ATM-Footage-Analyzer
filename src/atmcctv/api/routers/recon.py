@@ -2,6 +2,7 @@
 
 Reconstructions are investigative visual aids. They are never embedded, indexed or used for search.
 """
+
 from __future__ import annotations
 
 import re
@@ -25,6 +26,7 @@ NOCACHE = {"Cache-Control": "private, no-store"}
 
 class ReconstructIn(BaseModel):
     """Optional overrides; defaults come from config `recon:`."""
+
     max_keyframes: Optional[int] = Field(default=None, ge=2, le=16)
     frame_step: Optional[int] = Field(default=None, ge=1, le=10)
 
@@ -32,7 +34,7 @@ class ReconstructIn(BaseModel):
 class ReconOutput(BaseModel):
     name: str
     label: str
-    track: str                       # "A" camera-derived | "B" AI-restored
+    track: str  # "A" camera-derived | "B" AI-restored
     url: str
     sha256: str
     verdict: Optional[str] = None
@@ -78,23 +80,55 @@ class ReconstructionOut(BaseModel):
 
 def _out(s: Session, r: Reconstruction) -> ReconstructionOut:
     j = s.get(Job, r.job_id) if r.job_id else None
-    o = ReconstructionOut(id=r.id, track_id=r.track_id, clip_id=r.clip_id, status=r.status, job_id=r.job_id,
-                          progress=j.progress if j else None, message=j.message if j else None, error=r.error,
-                          created_at=r.created_at, finished_at=r.finished_at)
+    o = ReconstructionOut(
+        id=r.id,
+        track_id=r.track_id,
+        clip_id=r.clip_id,
+        status=r.status,
+        job_id=r.job_id,
+        progress=j.progress if j else None,
+        message=j.message if j else None,
+        error=r.error,
+        created_at=r.created_at,
+        finished_at=r.finished_at,
+    )
     res = r.result_json or {}
     if r.status == "done" and res:
         base = f"/media/recon/{r.id}"
         o.primary = res.get("primary")
-        o.outputs = [ReconOutput(name=n, label=v["short"], track=v["track"], url=f"{base}/{n}", sha256=v["sha256"],
-                                 verdict=v.get("audit", {}).get("verdict"), audit=v.get("audit", {}),
-                                 params=v.get("params", {}))
-                     for n, v in res.get("outputs", {}).items()]
-        o.keyframes = [ReconKeyframe(index=k["index"], pts=k["pts"], yaw=k["yaw"], pitch=k["pitch"],
-                                     pose_bin=k.get("pose_bin"), iod=k["iod"], quality_total=k["quality_total"],
-                                     grade=k["grade"], used=k["used"], url=f"{base}/keyframe/{k['index']}",
-                                     info={x: k[x] for x in ("reproj_px", "key_region_share", "masked_vertex_frac",
-                                                             "dropped", "flags") if x in k})
-                       for k in res.get("keyframes", [])]
+        o.outputs = [
+            ReconOutput(
+                name=n,
+                label=v["short"],
+                track=v["track"],
+                url=f"{base}/{n}",
+                sha256=v["sha256"],
+                verdict=v.get("audit", {}).get("verdict"),
+                audit=v.get("audit", {}),
+                params=v.get("params", {}),
+            )
+            for n, v in res.get("outputs", {}).items()
+        ]
+        o.keyframes = [
+            ReconKeyframe(
+                index=k["index"],
+                pts=k["pts"],
+                yaw=k["yaw"],
+                pitch=k["pitch"],
+                pose_bin=k.get("pose_bin"),
+                iod=k["iod"],
+                quality_total=k["quality_total"],
+                grade=k["grade"],
+                used=k["used"],
+                url=f"{base}/keyframe/{k['index']}",
+                info={
+                    x: k[x]
+                    for x in ("reproj_px", "key_region_share", "masked_vertex_frac", "dropped", "flags")
+                    if x in k
+                },
+            )
+            for k in res.get("keyframes", [])
+        ]
         o.coverage_url, o.contact_sheet_url = f"{base}/coverage", f"{base}/contact_sheet"
         o.reconstruction, o.geometry = res.get("reconstruction", {}), res.get("geometry", {})
         o.pose_bins, o.notes = res.get("pose_bins", {}), res.get("notes", [])
@@ -114,8 +148,11 @@ def reconstruct(track_id: int, body: ReconstructIn | None = None, u: User = Depe
     body = body or ReconstructIn()
     with write_session() as s:
         t, c = track_or_404(s, u, track_id)
-        busy = s.exec(select(Reconstruction).where(Reconstruction.track_id == t.id,
-                                                   Reconstruction.status.in_(["queued", "running"]))).first()
+        busy = s.exec(
+            select(Reconstruction).where(
+                Reconstruction.track_id == t.id, Reconstruction.status.in_(["queued", "running"])
+            )
+        ).first()
         if busy:
             raise APIError(409, "RECON_IN_PROGRESS", f"reconstruction {busy.id} for this track is still {busy.status}")
         params = body.model_dump(exclude_none=True)
@@ -124,8 +161,15 @@ def reconstruct(track_id: int, body: ReconstructIn | None = None, u: User = Depe
         s.flush()
         j = enqueue(s, "reconstruct", {"reconstruction_id": r.id}, case_id=c.case_id, user_id=u.id)
         r.job_id = j.id
-        audit.append(s, "reconstruction_requested", user_id=u.id, role=u.role, object_type="track", object_id=t.id,
-                     details={"reconstruction_id": r.id, "params": params, "job_id": j.id})
+        audit.append(
+            s,
+            "reconstruction_requested",
+            user_id=u.id,
+            role=u.role,
+            object_type="track",
+            object_id=t.id,
+            details={"reconstruction_id": r.id, "params": params, "job_id": j.id},
+        )
         s.flush()
         return _out(s, r)
 
@@ -133,8 +177,9 @@ def reconstruct(track_id: int, body: ReconstructIn | None = None, u: User = Depe
 @router.get("/tracks/{track_id}/reconstructions", response_model=list[ReconstructionOut])
 def list_reconstructions(track_id: int, u: User = Depends(viewer), s: Session = Depends(get_db)):
     t, _ = track_or_404(s, u, track_id)
-    rows = s.exec(select(Reconstruction).where(Reconstruction.track_id == t.id)
-                  .order_by(Reconstruction.id.desc())).all()
+    rows = s.exec(
+        select(Reconstruction).where(Reconstruction.track_id == t.id).order_by(Reconstruction.id.desc())
+    ).all()
     return [_out(s, r) for r in rows]
 
 

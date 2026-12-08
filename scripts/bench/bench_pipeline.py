@@ -5,6 +5,7 @@ Usage: python scripts/bench/bench_pipeline.py [--kind gallery|transaction] <vide
 Sandbox: data_bench/ (own SQLite DB, case files) and its own Milvus Lite server on port 19540, so the real
 data/ is never touched.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SANDBOX = ROOT / "data_bench"
 SANDBOX.mkdir(exist_ok=True)
 cfg_path = SANDBOX / "bench.yaml"
-cfg_path.write_text(f"app:\n  data_dir: {SANDBOX.as_posix()}\nvectors:\n  uri: http://127.0.0.1:19540\n",
-                    encoding="utf-8")
+cfg_path.write_text(
+    f"app:\n  data_dir: {SANDBOX.as_posix()}\nvectors:\n  uri: http://127.0.0.1:19540\n", encoding="utf-8"
+)
 os.environ["ATMCCTV_CONFIG"] = str(cfg_path)
 os.environ.pop("ATMCCTV_DB", None)
 os.environ.pop("ATMCCTV_MILVUS_URI", None)
@@ -86,13 +88,19 @@ with read_session() as s:
         dur += d
         profs = s.exec(select(PersonProfile).where(PersonProfile.clip_id == cid)).all()
         eps = s.exec(select(Episode).where(Episode.clip_id == cid).order_by(Episode.idx)).all()
-        print(f"\n{name} ({d:.0f}s, status {c.status}): {len(profs)} people, {len(eps)} episodes, "
-              f"tamper={len((c.tracks_meta_json or {}).get('tamper') or [])}")
+        print(
+            f"\n{name} ({d:.0f}s, status {c.status}): {len(profs)} people, {len(eps)} episodes, "
+            f"tamper={len((c.tracks_meta_json or {}).get('tamper') or [])}"
+        )
         for p in profs[:8]:
-            print(f"   person {p.track_id}: [{p.status}] {p.summary} | {p.attrs_json.get('accessories')} "
-                  f"{p.attrs_json.get('carried_objects')} flags={p.flags_json}")
+            print(
+                f"   person {p.track_id}: [{p.status}] {p.summary} | {p.attrs_json.get('accessories')} "
+                f"{p.attrs_json.get('carried_objects')} flags={p.flags_json}"
+            )
         for e in eps:
-            print(f"   episode {e.idx} {e.t_start:.0f}-{e.t_end:.0f}s: {e.risk_level.upper()} ({e.risk_score}) "
-                  f"{e.categories_json} | {e.reasoning[:160] if e.reasoning else ''}")
+            print(
+                f"   episode {e.idx} {e.t_start:.0f}-{e.t_end:.0f}s: {e.risk_level.upper()} ({e.risk_score}) "
+                f"{e.categories_json} | {e.reasoning[:160] if e.reasoning else ''}"
+            )
 print(f"\ncase {case_id}: {dur:.0f}s of video in {wall:.1f}s wall ({dur / max(wall, 1e-6):.1f}x real time)")
 print("per stage (s):", {k: round(v, 1) for k, v in per.items()})

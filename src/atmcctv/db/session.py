@@ -4,6 +4,7 @@ pysqlite's implicit transaction handling is disabled so we can issue
 `BEGIN IMMEDIATE` for write sessions (audit chain appends, job claims) and a
 plain deferred `BEGIN` for read sessions.
 """
+
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -22,8 +23,9 @@ from . import models  # noqa: F401  (register tables)
 def _make_engine(url: str) -> Engine:
     if url.startswith("sqlite:///"):
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-    eng = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30, "isolation_level": None},
-                        pool_pre_ping=True)
+    eng = create_engine(
+        url, connect_args={"check_same_thread": False, "timeout": 30, "isolation_level": None}, pool_pre_ping=True
+    )
 
     @event.listens_for(eng, "connect")
     def _pragmas(dbapi_conn, _rec):

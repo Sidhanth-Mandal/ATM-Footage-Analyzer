@@ -1,4 +1,5 @@
 """Vendor (DVR/NVR) detection and export instructions for proprietary files."""
+
 from __future__ import annotations
 
 from pathlib import Path

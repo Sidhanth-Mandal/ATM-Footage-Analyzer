@@ -1,12 +1,13 @@
 """Command line: run the core pipeline without the server, admin tasks, benchmarks.
 
-  atmcctv analyse <video> [--txn-time ISO] [--offset S] [--camera fascia|lobby] [--out DIR]
-  atmcctv init-db
-  atmcctv create-user <username> --role admin|investigator|viewer
-  atmcctv atms-sync
-  atmcctv verify-audit
-  atmcctv bench <video>
+atmcctv analyse <video> [--txn-time ISO] [--offset S] [--camera fascia|lobby] [--out DIR]
+atmcctv init-db
+atmcctv create-user <username> --role admin|investigator|viewer
+atmcctv atms-sync
+atmcctv verify-audit
+atmcctv bench <video>
 """
+
 from __future__ import annotations
 
 import argparse
@@ -21,8 +22,16 @@ from pathlib import Path
 import cv2
 
 
-def _pipeline(video: Path, out: Path, txn_time: str | None, offset: float, camera: str, tz: str,
-              manual_start: str | None, top_k: int) -> dict:
+def _pipeline(
+    video: Path,
+    out: Path,
+    txn_time: str | None,
+    offset: float,
+    camera: str,
+    tz: str,
+    manual_start: str | None,
+    top_k: int,
+) -> dict:
     from .core import timemap as tmap
     from .core.faces import dense_pass
     from .core.linking import score_tracks
@@ -59,12 +68,29 @@ def _pipeline(video: Path, out: Path, txn_time: str | None, offset: float, camer
         t_pts = tmap.txn_to_pts(datetime.fromisoformat(txn_time), offset, tm)
     else:
         t_pts = src.duration / 2
-    cands = score_tracks(tracks, t_pts, float(cfg.linking.window_before_s), float(cfg.linking.window_after_s), {},
-                         camera, meta["width"], meta["height"], cfg)
-    report = {"probe": res.probe.to_json(), "decisions": res.decisions, "timemap": tm.to_json() if tm else None,
-              "t_txn_pts": t_pts, "tracks": [{"id": tr.track_id, "source": tr.source, "t": [tr.t_start, tr.t_end],
-                                              "n": len(tr.samples)} for tr in tracks],
-              "candidates": [c.__dict__ for c in cands], "faces": [], "timings": timings}
+    cands = score_tracks(
+        tracks,
+        t_pts,
+        float(cfg.linking.window_before_s),
+        float(cfg.linking.window_after_s),
+        {},
+        camera,
+        meta["width"],
+        meta["height"],
+        cfg,
+    )
+    report = {
+        "probe": res.probe.to_json(),
+        "decisions": res.decisions,
+        "timemap": tm.to_json() if tm else None,
+        "t_txn_pts": t_pts,
+        "tracks": [
+            {"id": tr.track_id, "source": tr.source, "t": [tr.t_start, tr.t_end], "n": len(tr.samples)} for tr in tracks
+        ],
+        "candidates": [c.__dict__ for c in cands],
+        "faces": [],
+        "timings": timings,
+    }
     if cands:
         chosen = next(tr for tr in tracks if tr.track_id == cands[0].track_id)
         t = time.perf_counter()
@@ -80,10 +106,20 @@ def _pipeline(video: Path, out: Path, txn_time: str | None, offset: float, camer
         for i, sf in enumerate(best):
             cv2.imwrite(str(out / f"best_{i}_crop.png"), sf.obs.raw_crop)
             cv2.imwrite(str(out / f"best_{i}_aligned.png"), sf.obs.aligned)
-            report["faces"].append({"pts": sf.obs.pts, "frame_idx": sf.obs.frame_idx, "total": sf.q.total,
-                                    "grade": sf.q.grade, "sub": sf.q.sub, "raw": sf.q.raw, "flags": sf.q.flags,
-                                    "caps": sf.q.caps, "searchable": sf.q.searchable,
-                                    "wall": tmap.wall_iso(tm, sf.obs.pts)})
+            report["faces"].append(
+                {
+                    "pts": sf.obs.pts,
+                    "frame_idx": sf.obs.frame_idx,
+                    "total": sf.q.total,
+                    "grade": sf.q.grade,
+                    "sub": sf.q.sub,
+                    "raw": sf.q.raw,
+                    "flags": sf.q.flags,
+                    "caps": sf.q.caps,
+                    "searchable": sf.q.searchable,
+                    "wall": tmap.wall_iso(tm, sf.obs.pts),
+                }
+            )
     src.close()
     report["models"] = reg.model_info()
     report["vram"] = reg.vram()
@@ -95,10 +131,18 @@ def cmd_analyse(a):
     rep = _pipeline(Path(a.video), Path(a.out), a.txn_time, a.offset, a.camera, a.tz, a.start, a.top_k)
     if "error" in rep:
         sys.exit(2)
-    print(json.dumps({"candidates": [(c["track_id"], round(c["score"], 3)) for c in rep["candidates"]],
-                      "faces": [(round(f["total"], 1), f["grade"], f["flags"]) for f in rep["faces"]],
-                      "face_visible_frac": rep.get("face_visible_frac"), "timings": rep["timings"],
-                      "vram": rep.get("vram")}, indent=1))
+    print(
+        json.dumps(
+            {
+                "candidates": [(c["track_id"], round(c["score"], 3)) for c in rep["candidates"]],
+                "faces": [(round(f["total"], 1), f["grade"], f["flags"]) for f in rep["faces"]],
+                "face_visible_frac": rep.get("face_visible_frac"),
+                "timings": rep["timings"],
+                "vram": rep.get("vram"),
+            },
+            indent=1,
+        )
+    )
 
 
 def cmd_bench(a):
@@ -106,24 +150,41 @@ def cmd_bench(a):
     dur = rep.get("probe", {}).get("duration_s", 0)
     t = rep.get("timings", {})
     fps = float(rep.get("probe", {}).get("avg_fps") or 25)
-    print(json.dumps({
-        "clip_s": dur, "coarse_x_realtime": dur / t["coarse_s"] if t.get("coarse_s") else None,
-        "coarse_fps_sampled": dur * 5 / t["coarse_s"] if t.get("coarse_s") else None,
-        "dense_fps": (rep.get("n_faces", 0) and (dur * fps) / t["dense_s"]) if t.get("dense_s") else None,
-        "timings": t, "vram": rep.get("vram")}, indent=1))
+    print(
+        json.dumps(
+            {
+                "clip_s": dur,
+                "coarse_x_realtime": dur / t["coarse_s"] if t.get("coarse_s") else None,
+                "coarse_fps_sampled": dur * 5 / t["coarse_s"] if t.get("coarse_s") else None,
+                "dense_fps": (rep.get("n_faces", 0) and (dur * fps) / t["dense_s"]) if t.get("dense_s") else None,
+                "timings": t,
+                "vram": rep.get("vram"),
+            },
+            indent=1,
+        )
+    )
     # face search latency over the live Milvus index (read-only)
     import numpy as np
     from .core.index import FaceIndex
+
     idx = FaceIndex()
     q = np.random.default_rng(0).normal(size=512).astype("float32")
     t0 = time.perf_counter()
     idx.search(q / np.linalg.norm(q), {})
-    print(json.dumps({"search_ms": round((time.perf_counter() - t0) * 1000, 2), "templates": idx.templates.ntotal,
-                      "faces": idx.faces.ntotal}))
+    print(
+        json.dumps(
+            {
+                "search_ms": round((time.perf_counter() - t0) * 1000, 2),
+                "templates": idx.templates.ntotal,
+                "faces": idx.faces.ntotal,
+            }
+        )
+    )
 
 
 def cmd_init_db(a):
     from .db.session import init_db
+
     init_db()
     print("database ready")
 
@@ -147,19 +208,28 @@ def cmd_create_user(a):
         u = User(username=a.username, password_hash=hash_password(pw), role=a.role)
         s.add(u)
         s.flush()
-        audit.append(s, "user_created", user_id=None, role="cli", object_type="user", object_id=u.id,
-                     details={"username": a.username, "role": a.role})
+        audit.append(
+            s,
+            "user_created",
+            user_id=None,
+            role="cli",
+            object_type="user",
+            object_id=u.id,
+            details={"username": a.username, "role": a.role},
+        )
     print(f"created {a.username} ({a.role})")
 
 
 def cmd_atms_sync(a):
     from .api.atm_files import sync_atm_files
+
     print(sync_atm_files())
 
 
 def cmd_verify_audit(a):
     from . import audit
     from .db.session import init_db, read_session
+
     init_db()
     with read_session() as s:
         print(json.dumps(audit.verify(s), indent=1))

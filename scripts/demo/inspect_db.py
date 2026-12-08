@@ -1,4 +1,5 @@
 """Print a short summary of the database (users, cases, job timings). Read-only."""
+
 import sqlite3
 
 c = sqlite3.connect("file:data/atmcctv.db?mode=ro", uri=True)

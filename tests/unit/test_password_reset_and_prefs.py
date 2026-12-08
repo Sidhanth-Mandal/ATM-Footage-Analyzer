@@ -1,4 +1,5 @@
 """Password reset requests (investigator -> admin approve/reject) and user language preferences."""
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 @pytest.fixture(scope="module")
 def client():
     from atmcctv.api.main import app
+
     with TestClient(app) as c:
         yield c
 
@@ -15,6 +17,7 @@ def _mkuser(name: str, role: str):
     from atmcctv.api.auth import hash_password
     from atmcctv.db.models import User
     from atmcctv.db.session import init_db, write_session
+
     init_db()
     with write_session() as s:
         u = s.exec(select(User).where(User.username == name)).first()
@@ -63,23 +66,27 @@ def test_password_reset_approve_and_reject_flow(client: TestClient):
     assert client.get("/api/admin/password-reset-requests", headers=h_inv1).status_code == 403
 
     # Investigator 1 submits a reset request
-    r1 = client.post("/api/auth/password-reset-requests",
-                     json={"new_password": "new-password-inv1", "reason": "Periodic rotation"},
-                     headers=h_inv1)
+    r1 = client.post(
+        "/api/auth/password-reset-requests",
+        json={"new_password": "new-password-inv1", "reason": "Periodic rotation"},
+        headers=h_inv1,
+    )
     assert r1.status_code == 200, r1.text
     req1_id = r1.json()["id"]
     assert r1.json()["status"] == "pending"
 
     # Duplicate pending request blocked
-    r_dup = client.post("/api/auth/password-reset-requests",
-                        json={"new_password": "another-password-123"},
-                        headers=h_inv1)
+    r_dup = client.post(
+        "/api/auth/password-reset-requests", json={"new_password": "another-password-123"}, headers=h_inv1
+    )
     assert r_dup.status_code == 409
 
     # Investigator 2 submits a reset request
-    r2 = client.post("/api/auth/password-reset-requests",
-                     json={"new_password": "new-password-inv2", "reason": "Forgot old password"},
-                     headers=h_inv2)
+    r2 = client.post(
+        "/api/auth/password-reset-requests",
+        json={"new_password": "new-password-inv2", "reason": "Forgot old password"},
+        headers=h_inv2,
+    )
     assert r2.status_code == 200, r2.text
     req2_id = r2.json()["id"]
 
@@ -89,9 +96,11 @@ def test_password_reset_approve_and_reject_flow(client: TestClient):
     assert req1_id in ids and req2_id in ids
 
     # Admin approves req1
-    app_r = client.post(f"/api/admin/password-reset-requests/{req1_id}/approve",
-                        json={"admin_note": "Verified with officer"},
-                        headers=h_adm)
+    app_r = client.post(
+        f"/api/admin/password-reset-requests/{req1_id}/approve",
+        json={"admin_note": "Verified with officer"},
+        headers=h_adm,
+    )
     assert app_r.status_code == 200, app_r.text
     assert app_r.json()["status"] == "approved"
     assert app_r.json()["admin_note"] == "Verified with officer"
@@ -101,9 +110,11 @@ def test_password_reset_approve_and_reject_flow(client: TestClient):
     assert _login(client, "rst_inv1", "new-password-inv1").status_code == 200
 
     # Admin rejects req2
-    rej_r = client.post(f"/api/admin/password-reset-requests/{req2_id}/reject",
-                        json={"admin_note": "Call control room first"},
-                        headers=h_adm)
+    rej_r = client.post(
+        f"/api/admin/password-reset-requests/{req2_id}/reject",
+        json={"admin_note": "Call control room first"},
+        headers=h_adm,
+    )
     assert rej_r.status_code == 200, rej_r.text
     assert rej_r.json()["status"] == "rejected"
 

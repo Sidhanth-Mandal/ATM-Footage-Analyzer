@@ -3,6 +3,7 @@
 Usage: python scripts/bench/bench_describe.py <video> [--parallel N] [--ctx N] [--max-tracks N]
 Writes crops + results to data/tmp/bench_describe/<clip stem>/.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -57,11 +58,14 @@ for t in tracks:
         imgs.append(im)
         ups.append(im[uy0:uy1, ux0:ux1] if uy1 > uy0 else im)
         tiers.append(tier)
-    tier = "FULL_BODY" if "FULL_BODY" in tiers else ("UPPER_BODY_ONLY" if "UPPER_BODY_ONLY" in tiers
-                                                      else "HEAD_SHOULDERS_ONLY")
+    tier = (
+        "FULL_BODY"
+        if "FULL_BODY" in tiers
+        else ("UPPER_BODY_ONLY" if "UPPER_BODY_ONLY" in tiers else "HEAD_SHOULDERS_ONLY")
+    )
     items.append({"track": t.track_id, "imgs": imgs, "ups": ups, "tier": tier, "q": [c.q for c in kfs]})
 if a.max_tracks:
-    items = items[:a.max_tracks]
+    items = items[: a.max_tracks]
 reg.release_all()
 t1 = time.perf_counter()
 sig = SigLIP("cuda")
@@ -73,6 +77,7 @@ for it in items:
 t_sig = time.perf_counter() - t1
 del sig
 import torch  # noqa: E402
+
 torch.cuda.empty_cache()
 spec = P.spectral_mode([it["imgs"][0] for it in items[:5]])
 vlm = VLM(VLMConfig(parallel=a.parallel, ctx=a.ctx))
@@ -93,13 +98,15 @@ def run(it):
 t1 = time.perf_counter()
 import subprocess  # noqa: E402
 import threading  # noqa: E402
+
 peak = [0]
 
 
 def _watch():
     while not done.is_set():
-        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True)
+        r = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True
+        )
         peak[0] = max(peak[0], int(r.stdout.strip().splitlines()[0]))
         time.sleep(1)
 
@@ -114,14 +121,27 @@ vlm.close()
 rows = []
 for it, r in zip(items, res):
     attrs = P.normalise(r, spec)
-    rows.append({"track": it["track"], "tier": it["tier"], "summary": P.summary_line(attrs),
-                 "accessories": attrs["accessories"], "carried": attrs["carried_objects"],
-                 "vlm_summary": attrs["summary"], "flags": P.flags_of(attrs), "raw": r})
+    rows.append(
+        {
+            "track": it["track"],
+            "tier": it["tier"],
+            "summary": P.summary_line(attrs),
+            "accessories": attrs["accessories"],
+            "carried": attrs["carried_objects"],
+            "vlm_summary": attrs["summary"],
+            "flags": P.flags_of(attrs),
+            "raw": r,
+        }
+    )
 (out / "profiles.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
 for r in rows:
-    print(f"  T{r['track']:>3} {r['tier'][:5]} | {r['summary']} | acc={r['accessories']} carried={r['carried']}"
-          f"\n        {r['vlm_summary']}")
+    print(
+        f"  T{r['track']:>3} {r['tier'][:5]} | {r['summary']} | acc={r['accessories']} carried={r['carried']}"
+        f"\n        {r['vlm_summary']}"
+    )
 n = max(1, len(items))
-print(f"\n{Path(a.video).name}: {len(tracks)} tracks, {len(items)} profiled | coarse {t_coarse:.1f}s | "
-      f"siglip load {t_sig_load:.1f}s encode {t_sig:.2f}s | llama start {t_start:.1f}s | "
-      f"VLM {t_vlm:.1f}s ({t_vlm / n:.2f}s/track, parallel={a.parallel}) | spectral={spec}")
+print(
+    f"\n{Path(a.video).name}: {len(tracks)} tracks, {len(items)} profiled | coarse {t_coarse:.1f}s | "
+    f"siglip load {t_sig_load:.1f}s encode {t_sig:.2f}s | llama start {t_start:.1f}s | "
+    f"VLM {t_vlm:.1f}s ({t_vlm / n:.2f}s/track, parallel={a.parallel}) | spectral={spec}"
+)

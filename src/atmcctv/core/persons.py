@@ -1,9 +1,10 @@
-﻿"""Coarse pass: person detection + pose + BoT-SORT at `coarse.sample_fps`.
+"""Coarse pass: person detection + pose + BoT-SORT at `coarse.sample_fps`.
 
 Fascia mode additionally runs SCRFD on every sampled frame and builds face
 tracks (UniFace BYTETracker), so a close face with no person box can still be
 a candidate.
 """
+
 from __future__ import annotations
 
 import json
@@ -48,9 +49,15 @@ def iod_from_lmk(lmk: np.ndarray) -> float:
     return float(np.linalg.norm(np.asarray(lmk[1]) - np.asarray(lmk[0])))
 
 
-def presence_windows(src, registry, cfg, progress: Callable[[float, str], None] | None = None,
-                     t0: float = 0.0, t1: float | None = None, extras: dict | None = None
-                     ) -> list[tuple[float, float]]:
+def presence_windows(
+    src,
+    registry,
+    cfg,
+    progress: Callable[[float, str], None] | None = None,
+    t0: float = 0.0,
+    t1: float | None = None,
+    extras: dict | None = None,
+) -> list[tuple[float, float]]:
     """Stage 1 (light): person detection only, no tracker, no pose decoding, no faces, at a low rate.
 
     Returns the intervals in which somebody is visible, padded and merged. Stage 2 (the tracked pose and
@@ -77,8 +84,15 @@ def presence_windows(src, registry, cfg, progress: Callable[[float, str], None] 
     def flush():
         if not buf:
             return
-        res = model.predict([v for _, _, v in buf], classes=[0], conf=conf, quantize=registry.precision,
-                            verbose=False, imgsz=imgsz, device=registry.device)
+        res = model.predict(
+            [v for _, _, v in buf],
+            classes=[0],
+            conf=conf,
+            quantize=registry.precision,
+            verbose=False,
+            imgsz=imgsz,
+            device=registry.device,
+        )
         for (pts, raw, _), r in zip(buf, res):
             nb = np.zeros((0, 4), np.float32)
             if r.boxes is not None and len(r.boxes):
@@ -94,15 +108,19 @@ def presence_windows(src, registry, cfg, progress: Callable[[float, str], None] 
 
     # FFmpeg pipe (threaded decode + fps/scale filters): much faster than decoding every frame in Python.
     # Its time grid starts at the stream start, so shift by the stream's start_time to get PTS seconds.
-    for t, frame in iter_frames(src.path, (src.width, src.height), fps, width=width,
-                                t0=max(0.0, t0 - st), t1=max(0.0, hi - st)):
+    for t, frame in iter_frames(
+        src.path, (src.width, src.height), fps, width=width, t0=max(0.0, t0 - st), t1=max(0.0, hi - st)
+    ):
         view, _ = detview(frame, cfg)
         buf.append((t + st, frame, view))
         if len(buf) >= batch:
             flush()
     flush()
-    ghosts = static_ghosts([b for _, b in frame_boxes], len(frame_boxes)) \
-        if bool(cfg.coarse.get("ghost_filter", True)) else []
+    ghosts = (
+        static_ghosts([b for _, b in frame_boxes], len(frame_boxes))
+        if bool(cfg.coarse.get("ghost_filter", True))
+        else []
+    )
     hits = [pts for pts, b in frame_boxes if any(not is_ghost_box(x, ghosts) for x in b)]
     if extras is not None:
         extras.setdefault("tamper", []).extend(tamper.events())
@@ -110,8 +128,9 @@ def presence_windows(src, registry, cfg, progress: Callable[[float, str], None] 
     return merge_windows([(h, h) for h in hits], gap, pad, t0, hi)
 
 
-def merge_windows(wins: list[tuple[float, float]], gap: float = 0.0, pad: float = 0.0,
-                  lo: float = 0.0, hi: float | None = None) -> list[tuple[float, float]]:
+def merge_windows(
+    wins: list[tuple[float, float]], gap: float = 0.0, pad: float = 0.0, lo: float = 0.0, hi: float | None = None
+) -> list[tuple[float, float]]:
     out: list[list[float]] = []
     for a, b in sorted(wins):
         a, b = a - pad, b + pad
@@ -136,6 +155,7 @@ def _new_tracker(cfg):
     """Stand-alone Ultralytics BoT-SORT (same config as model.track) so detection can run in batches."""
     from ultralytics.trackers.bot_sort import BOTSORT
     from ultralytics.utils import YAML, IterableSimpleNamespace
+
     return BOTSORT(args=IterableSimpleNamespace(**YAML.load(_tracker_yaml(cfg))))
 
 
@@ -174,18 +194,24 @@ def _decode_ahead(src, windows, fps, maxsize: int):
                 yield item
         finally:
             stop.set()
-            while th.is_alive():          # unblock the producer if it waits on a full queue
+            while th.is_alive():  # unblock the producer if it waits on a full queue
                 try:
                     q.get_nowait()
                 except Exception:
                     th.join(timeout=0.05)
+
     return gen()
 
 
-def coarse_pass(src, registry, cfg, camera_type: str = "fascia",
-                progress: Callable[[float, str], None] | None = None,
-                focus: list[tuple[float, float]] | None = None,
-                capture: dict | None = None) -> tuple[list[PersonTrack], dict]:
+def coarse_pass(
+    src,
+    registry,
+    cfg,
+    camera_type: str = "fascia",
+    progress: Callable[[float, str], None] | None = None,
+    focus: list[tuple[float, float]] | None = None,
+    capture: dict | None = None,
+) -> tuple[list[PersonTrack], dict]:
     """Two-stage coarse pass.
 
     Stage 1: light presence scan (see `presence_windows`), restricted to `focus` (e.g. the windows around
@@ -228,9 +254,9 @@ def coarse_pass(src, registry, cfg, camera_type: str = "fascia",
     ghosts_px = [np.asarray(g, np.float32) for g in extras["ghosts"]]
     total = max(1, int(sum(b - a for a, b in windows) * fps))
     tracks: dict[int, PersonTrack] = {}
-    raw_uid: dict[int, int] = {}                     # id(TrackSample) -> raw tracker uid
+    raw_uid: dict[int, int] = {}  # id(TrackSample) -> raw tracker uid
     face_tracks: dict[int, PersonTrack] = {}
-    ids: dict[tuple[str, int, int], int] = {}      # (kind, window, tracker id) -> unique track id
+    ids: dict[tuple[str, int, int], int] = {}  # (kind, window, tracker id) -> unique track id
     body = BodyCapture(int(cfg.coarse.get("crop_min_w", 28)), int(cfg.coarse.get("crop_min_h", 56)))
     scenes = SceneCapture()
 
@@ -244,14 +270,20 @@ def coarse_pass(src, registry, cfg, camera_type: str = "fascia",
     face_tracker = fdet = None
     if fascia:
         from uniface import BYTETracker
-        face_tracker = BYTETracker(track_thresh=float(cfg.coarse.face_track_conf),
-                                   track_buffer=max(1, round(float(cfg.coarse.lost_s) * fps)), match_thresh=0.8)
+
+        face_tracker = BYTETracker(
+            track_thresh=float(cfg.coarse.face_track_conf),
+            track_buffer=max(1, round(float(cfg.coarse.lost_s) * fps)),
+            match_thresh=0.8,
+        )
         fdet = registry.face_det()
 
     def face_one(v: np.ndarray):
         fs = fdet.detect(v)
-        return (np.array([[*f.bbox[:4], f.confidence] for f in fs], np.float32).reshape(-1, 5),
-                np.array([f.landmarks for f in fs], np.float32).reshape(-1, 5, 2))
+        return (
+            np.array([[*f.bbox[:4], f.confidence] for f in fs], np.float32).reshape(-1, 5),
+            np.array([f.landmarks for f in fs], np.float32).reshape(-1, 5, 2),
+        )
 
     n_face_threads = max(1, int(cfg.coarse.get("face_threads", 2)))
     pool = ThreadPoolExecutor(max_workers=n_face_threads, thread_name_prefix="coarse-faces") if fascia else None
@@ -274,18 +306,28 @@ def coarse_pass(src, registry, cfg, camera_type: str = "fascia",
         nonlocal tracker, cur_wi, n, H, W
         views = [b[3] for b in batch]
         fut = face_pool.submit(faces_of, views) if face_pool else None
-        res = model.predict(views, classes=[0], conf=float(cfg.coarse.person_conf), quantize=registry.precision,
-                            verbose=False, imgsz=int(cfg.coarse.imgsz), device=registry.device)
+        res = model.predict(
+            views,
+            classes=[0],
+            conf=float(cfg.coarse.person_conf),
+            quantize=registry.precision,
+            verbose=False,
+            imgsz=int(cfg.coarse.imgsz),
+            device=registry.device,
+        )
         fres = fut.result() if fut else [None] * len(batch)
         for (wi, pts, frame, view), r, fr in zip(batch, res, fres):
             H, W = frame.shape[:2]
-            if wi != cur_wi:                       # fresh tracker state in every window
+            if wi != cur_wi:  # fresh tracker state in every window
                 tracker, cur_wi = _new_tracker(cfg), wi
                 if face_tracker is not None:
                     face_tracker.reset()
             det = r.boxes.cpu().numpy() if r.boxes is not None else None
-            kp_all = r.keypoints.data.cpu().numpy() if r.keypoints is not None and det is not None and len(det) \
+            kp_all = (
+                r.keypoints.data.cpu().numpy()
+                if r.keypoints is not None and det is not None and len(det)
                 else np.zeros((0, 17, 3), np.float32)
+            )
             out = tracker.update(det, frame) if det is not None else np.zeros((0, 8))
             uids, bxs, cfs, kps = [], [], [], []
             for row in out:
@@ -317,8 +359,17 @@ def coarse_pass(src, registry, cfg, camera_type: str = "fascia",
                     d = fb[j]
                     u = uid("f", wi, ftid)
                     ft = face_tracks.setdefault(u, PersonTrack(u, "face"))
-                    ft.samples.append(TrackSample(pts, d[:4].copy(), np.zeros((17, 3), np.float32), float(d[4]),
-                                                  bool(d[1] <= 2), face_bbox=d[:4].copy(), face_iod=iod_from_lmk(fl[j])))
+                    ft.samples.append(
+                        TrackSample(
+                            pts,
+                            d[:4].copy(),
+                            np.zeros((17, 3), np.float32),
+                            float(d[4]),
+                            bool(d[1] <= 2),
+                            face_bbox=d[:4].copy(),
+                            face_iod=iod_from_lmk(fl[j]),
+                        )
+                    )
             n += 1
         if progress:
             progress(stage1 + (0.99 - stage1) * min(1.0, n / total), f"coarse pass {n}/{total} sampled frames")
@@ -345,8 +396,11 @@ def coarse_pass(src, registry, cfg, camera_type: str = "fascia",
     if fascia:
         person_tracks = _link_faces(person_tracks, list(face_tracks.values()))
     person_tracks = merge_fragments(person_tracks, float(cfg.coarse.merge_gap_s))
-    person_tracks = [t for t in person_tracks if t.duration >= float(cfg.coarse.min_track_s) or
-                     (len(t.samples) >= 3 and t.source == "face")]
+    person_tracks = [
+        t
+        for t in person_tracks
+        if t.duration >= float(cfg.coarse.min_track_s) or (len(t.samples) >= 3 and t.source == "face")
+    ]
     crops: dict[int, list] = {}
     kept, n_ghost = [], 0
     for t in person_tracks:
@@ -360,10 +414,19 @@ def coarse_pass(src, registry, cfg, camera_type: str = "fascia",
         kept.append(t)
         crops[t.track_id] = cands
     person_tracks = sorted(kept, key=lambda t: t.t_start)
-    meta = {"width": W, "height": H, "n_sampled": n, "sample_fps": fps, "camera_type": camera_type,
-            "two_stage": two_stage, "windows": [[round(a, 2), round(b, 2)] for a, b in windows],
-            "full_clip": not two_stage and focus is None, "tamper": extras["tamper"],
-            "static_ghosts": extras["ghosts"], "ghost_tracks_dropped": n_ghost}
+    meta = {
+        "width": W,
+        "height": H,
+        "n_sampled": n,
+        "sample_fps": fps,
+        "camera_type": camera_type,
+        "two_stage": two_stage,
+        "windows": [[round(a, 2), round(b, 2)] for a, b in windows],
+        "full_clip": not two_stage and focus is None,
+        "tamper": extras["tamper"],
+        "static_ghosts": extras["ghosts"],
+        "ghost_tracks_dropped": n_ghost,
+    }
     if capture is not None:
         capture["body"] = crops
         capture["scenes"] = scenes.shots
@@ -436,6 +499,7 @@ def merge_fragments(tracks: list[PersonTrack], gap_s: float) -> list[PersonTrack
 
 # ------------------------------------------------------------------ persistence
 
+
 def save_tracks(tracks: list[PersonTrack], meta: dict, out_dir: Path) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     arrays = {}
@@ -446,11 +510,13 @@ def save_tracks(tracks: list[PersonTrack], meta: dict, out_dir: Path) -> tuple[P
         arrays[f"{k}_bbox"] = np.stack([s.bbox for s in t.samples]).astype(np.float32)
         arrays[f"{k}_kpts"] = np.stack([s.kpts for s in t.samples]).astype(np.float32)
         arrays[f"{k}_conf"] = np.array([s.conf for s in t.samples], np.float32)
-        arrays[f"{k}_face"] = np.stack([s.face_bbox if s.face_bbox is not None else np.full(4, np.nan, np.float32)
-                                        for s in t.samples]).astype(np.float32)
+        arrays[f"{k}_face"] = np.stack(
+            [s.face_bbox if s.face_bbox is not None else np.full(4, np.nan, np.float32) for s in t.samples]
+        ).astype(np.float32)
         arrays[f"{k}_iod"] = np.array([s.face_iod for s in t.samples], np.float32)
-        index["tracks"].append({"track_id": t.track_id, "source": t.source, "t_start": t.t_start, "t_end": t.t_end,
-                                "n": len(t.samples)})
+        index["tracks"].append(
+            {"track_id": t.track_id, "source": t.source, "t_start": t.t_start, "t_end": t.t_end, "n": len(t.samples)}
+        )
     npz = out_dir / "tracks.npz"
     js = out_dir / "tracks.json"
     np.savez_compressed(npz, **arrays)
@@ -466,7 +532,17 @@ def load_tracks(out_dir: Path) -> tuple[list[PersonTrack], dict]:
         k = f"t{ti['track_id']}"
         pts, bbox, kpts, conf = data[f"{k}_pts"], data[f"{k}_bbox"], data[f"{k}_kpts"], data[f"{k}_conf"]
         face, iodv = data[f"{k}_face"], data[f"{k}_iod"]
-        samples = [TrackSample(float(pts[i]), bbox[i], kpts[i], float(conf[i]), bool(bbox[i][1] <= 2),
-                               None if np.isnan(face[i]).any() else face[i], float(iodv[i])) for i in range(len(pts))]
+        samples = [
+            TrackSample(
+                float(pts[i]),
+                bbox[i],
+                kpts[i],
+                float(conf[i]),
+                bool(bbox[i][1] <= 2),
+                None if np.isnan(face[i]).any() else face[i],
+                float(iodv[i]),
+            )
+            for i in range(len(pts))
+        ]
         tracks.append(PersonTrack(int(ti["track_id"]), ti["source"], samples))
     return tracks, index["meta"]
