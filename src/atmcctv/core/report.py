@@ -1,4 +1,5 @@
 """report.json serialisation helpers (numpy-safe)."""
+
 from __future__ import annotations
 
 import dataclasses

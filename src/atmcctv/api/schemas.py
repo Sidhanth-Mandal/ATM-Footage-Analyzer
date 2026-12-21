@@ -1,4 +1,5 @@
 """Pydantic request/response schemas (also drive the generated TypeScript client types)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -8,12 +9,6 @@ from pydantic import BaseModel, Field, field_validator
 
 Role = Literal["viewer", "investigator", "admin"]
 Language = Literal["en", "hi", "raj"]
-
-
-class ErrorOut(BaseModel):
-    code: str
-    message: str
-    details: dict = {}
 
 
 class LoginIn(BaseModel):
@@ -153,6 +148,7 @@ class AtmIn(BaseModel):
     @classmethod
     def _tz(cls, v):
         from zoneinfo import ZoneInfo
+
         ZoneInfo(v)
         return v
 
@@ -210,14 +206,14 @@ class ClipOut(BaseModel):
 
 class TimemapIn(BaseModel):
     method: Optional[Literal["manual", "ocr", "metadata"]] = None
-    start: Optional[datetime] = None          # manual: wall time (DVR clock) at the first frame
-    roi: Optional[list[float]] = None         # ocr: [x0,y0,x1,y1] normalised
+    start: Optional[datetime] = None  # manual: wall time (DVR clock) at the first frame
+    roi: Optional[list[float]] = None  # ocr: [x0,y0,x1,y1] normalised
     clock_offset_s: Optional[float] = Field(default=None, ge=-86400, le=86400)
 
 
 class TxnIn(BaseModel):
     txn_ref: str = Field(default="", max_length=64)
-    txn_time: datetime                         # bank journal time (local, ATM tz)
+    txn_time: datetime  # bank journal time (local, ATM tz)
     amount: Optional[float] = None
     window_before_s: float = Field(default=90, ge=0, le=3600)
     window_after_s: float = Field(default=30, ge=0, le=3600)
@@ -427,6 +423,7 @@ class VerifyOut(BaseModel):
 
 # ------------------------------------------------------------------ whole-person appearance & episode alerts
 
+
 class KeyframeOut(BaseModel):
     index: int
     pts: float
@@ -459,7 +456,7 @@ class PersonOut(BaseModel):
 
 class AppearanceSearchIn(BaseModel):
     query: str = Field(min_length=1, max_length=300)
-    case_id: Optional[str] = None          # None = every case the user can access
+    case_id: Optional[str] = None  # None = every case the user can access
     clip_ids: Optional[list[str]] = None
     top_k: int = Field(default=30, ge=1, le=200)
     min_score: float = Field(default=0.30, ge=0.0, le=1.0)
@@ -512,6 +509,7 @@ class EpisodeReviewIn(BaseModel):
 
 
 # ------------------------------------------------------------------ standalone video face search
+
 
 class VideoFaceMatchFaceOut(BaseModel):
     face_id: int

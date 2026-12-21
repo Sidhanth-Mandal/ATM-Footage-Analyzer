@@ -7,6 +7,7 @@ exports often report 100 fps or 500/83 fps), duration, PTS gaps, duplicate detec
 Output: `catalog.json`, a list of `CatalogEntry` dicts. Duplicates are kept in the list with
 `duplicate_of` set so nothing silently disappears.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -25,14 +26,31 @@ from ..media.probe import WHITELIST, ffprobe_bin
 
 log = logging.getLogger(__name__)
 
-VIDEO_EXT = {".mp4", ".avi", ".mkv", ".mov", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".m4v", ".3gp",
-             ".264", ".h264", ".265", ".h265", ".hevc", ".dav"}
+VIDEO_EXT = {
+    ".mp4",
+    ".avi",
+    ".mkv",
+    ".mov",
+    ".wmv",
+    ".flv",
+    ".mpg",
+    ".mpeg",
+    ".ts",
+    ".m4v",
+    ".3gp",
+    ".264",
+    ".h264",
+    ".265",
+    ".h265",
+    ".hevc",
+    ".dav",
+}
 
 
 @dataclass
 class CatalogEntry:
-    id: str                       # short stable id: first 12 hex chars of sha256
-    path: str                     # relative to the catalogue root
+    id: str  # short stable id: first 12 hex chars of sha256
+    path: str  # relative to the catalogue root
     sha256: str
     size: int
     container: str | None
@@ -40,16 +58,16 @@ class CatalogEntry:
     width: int
     height: int
     nominal_fps: float
-    effective_fps: float          # packets / PTS span: the real capture rate
+    effective_fps: float  # packets / PTS span: the real capture rate
     duration_s: float
     n_packets: int
-    max_gap_s: float              # largest PTS gap (dropped frames)
+    max_gap_s: float  # largest PTS gap (dropped frames)
     vfr: bool
     has_audio: bool
-    camera_group: str             # files believed to come from the same camera
+    camera_group: str  # files believed to come from the same camera
     duplicate_of: str | None = None
     problems: list[str] = field(default_factory=list)
-    saturation: float | None = None   # mean HSV saturation (0-255) of 5 frames; < 8 = monochrome / IR
+    saturation: float | None = None  # mean HSV saturation (0-255) of 5 frames; < 8 = monochrome / IR
 
     @property
     def monochrome(self) -> bool:
@@ -62,9 +80,29 @@ def mean_saturation(path: Path, duration: float, n: int = 5) -> float | None:
     vals = []
     for k in range(n):
         t = duration * (0.1 + 0.8 * k / max(1, n - 1))
-        r = subprocess.run(["ffmpeg", "-v", "quiet", *WHITELIST, "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
-                            "-vf", "scale=320:-2", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True,
-                           timeout=60)
+        r = subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "quiet",
+                *WHITELIST,
+                "-ss",
+                f"{t:.2f}",
+                "-i",
+                str(path),
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=320:-2",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "bgr24",
+                "-",
+            ],
+            capture_output=True,
+            timeout=60,
+        )
         if not r.stdout:
             continue
         img = np.frombuffer(r.stdout, np.uint8)
@@ -92,9 +130,14 @@ def extract_missing_archives(root: Path) -> list[str]:
         try:
             with zipfile.ZipFile(z) as zf:
                 members = [m for m in zf.infolist() if Path(m.filename).suffix.lower() in VIDEO_EXT]
-                missing = [m for m in members if not any(
-                    p.name == Path(m.filename).name and p.stat().st_size == m.file_size
-                    for p in z.parent.rglob(Path(m.filename).name))]
+                missing = [
+                    m
+                    for m in members
+                    if not any(
+                        p.name == Path(m.filename).name and p.stat().st_size == m.file_size
+                        for p in z.parent.rglob(Path(m.filename).name)
+                    )
+                ]
                 for m in missing:
                     zf.extract(m, z.parent)
                     done.append(str((z.parent / m.filename).relative_to(root)))
@@ -114,8 +157,11 @@ def _fraction(s: str | None) -> float:
 
 
 def _probe(path: Path) -> dict:
-    r = subprocess.run([ffprobe_bin(), "-v", "error", *WHITELIST, "-show_format", "-show_streams", "-of", "json",
-                        str(path)], capture_output=True, timeout=60)
+    r = subprocess.run(
+        [ffprobe_bin(), "-v", "error", *WHITELIST, "-show_format", "-show_streams", "-of", "json", str(path)],
+        capture_output=True,
+        timeout=60,
+    )
     try:
         return json.loads(r.stdout or b"{}")
     except json.JSONDecodeError:
@@ -123,8 +169,23 @@ def _probe(path: Path) -> dict:
 
 
 def _packet_times(path: Path) -> np.ndarray:
-    r = subprocess.run([ffprobe_bin(), "-v", "error", *WHITELIST, "-select_streams", "v:0", "-show_entries",
-                        "packet=pts_time,dts_time", "-of", "csv=p=0", str(path)], capture_output=True, timeout=600)
+    r = subprocess.run(
+        [
+            ffprobe_bin(),
+            "-v",
+            "error",
+            *WHITELIST,
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "packet=pts_time,dts_time",
+            "-of",
+            "csv=p=0",
+            str(path),
+        ],
+        capture_output=True,
+        timeout=600,
+    )
     ts = []
     for ln in r.stdout.decode("utf-8", "replace").splitlines():
         for tok in ln.split(","):
@@ -137,10 +198,10 @@ def _packet_times(path: Path) -> np.ndarray:
 
 
 _SEGMENT_RE = [
-    re.compile(r"^(rec_\d+_\d+_\d+)_continous_"),            # rec_95817_43_3_continous_22092026_143900_60_p1
+    re.compile(r"^(rec_\d+_\d+_\d+)_continous_"),  # rec_95817_43_3_continous_22092026_143900_60_p1
     re.compile(r"^(BOM_\d+_.+?\{[0-9A-F-]+\})_\d{14}", re.I),  # BOM_2547_..._{GUID}_20260401133703
-    re.compile(r"^([A-Z]\d[A-Z]{2}\d{9})_"),                  # U1BC000064026_2026-09-27_...
-    re.compile(r"^(D\d+)_S\d{14}_E\d{14}"),                   # D9_S20261019115400_E...
+    re.compile(r"^([A-Z]\d[A-Z]{2}\d{9})_"),  # U1BC000064026_2026-09-27_...
+    re.compile(r"^(D\d+)_S\d{14}_E\d{14}"),  # D9_S20261019115400_E...
 ]
 
 
@@ -167,8 +228,11 @@ def catalog_entry(root: Path, path: Path, sha: str) -> CatalogEntry:
     nominal = _fraction(vs.get("r_frame_rate"))
     avg = _fraction(vs.get("avg_frame_rate"))
     duration = _fraction(fmt.get("duration")) or span
-    vfr = bool(len(gaps) > 5 and np.median(gaps) > 0
-               and float(np.percentile(np.abs(gaps - np.median(gaps)), 95)) / float(np.median(gaps)) > 0.25)
+    vfr = bool(
+        len(gaps) > 5
+        and np.median(gaps) > 0
+        and float(np.percentile(np.abs(gaps - np.median(gaps)), 95)) / float(np.median(gaps)) > 0.25
+    )
     if nominal and eff and abs(nominal - eff) / eff > 0.2:
         problems.append(f"nominal {nominal:.2f} fps but real rate {eff:.2f} fps")
     if avg and nominal and abs(avg - nominal) / nominal > 0.01:
@@ -178,12 +242,24 @@ def catalog_entry(root: Path, path: Path, sha: str) -> CatalogEntry:
     if not vs:
         problems.append("no video stream")
     return CatalogEntry(
-        id=sha[:12], path=path.relative_to(root).as_posix(), sha256=sha, size=path.stat().st_size,
-        container=fmt.get("format_name"), codec=vs.get("codec_name"), width=int(vs.get("width") or 0),
-        height=int(vs.get("height") or 0), nominal_fps=round(nominal, 3), effective_fps=round(eff, 3),
-        duration_s=round(duration, 3), n_packets=int(len(ts)), max_gap_s=round(float(gaps.max()), 3),
-        vfr=vfr, has_audio=any(s.get("codec_type") == "audio" for s in streams),
-        camera_group=camera_group(path.name), problems=problems)
+        id=sha[:12],
+        path=path.relative_to(root).as_posix(),
+        sha256=sha,
+        size=path.stat().st_size,
+        container=fmt.get("format_name"),
+        codec=vs.get("codec_name"),
+        width=int(vs.get("width") or 0),
+        height=int(vs.get("height") or 0),
+        nominal_fps=round(nominal, 3),
+        effective_fps=round(eff, 3),
+        duration_s=round(duration, 3),
+        n_packets=int(len(ts)),
+        max_gap_s=round(float(gaps.max()), 3),
+        vfr=vfr,
+        has_audio=any(s.get("codec_type") == "audio" for s in streams),
+        camera_group=camera_group(path.name),
+        problems=problems,
+    )
 
 
 def build_catalog(root: Path, out: Path, extract: bool = True) -> list[CatalogEntry]:
@@ -208,7 +284,7 @@ def build_catalog(root: Path, out: Path, extract: bool = True) -> list[CatalogEn
             e = catalog_entry(root, p, sha256_file(p))
         if e.saturation is None and e.duration_s:
             e.saturation = mean_saturation(p, e.duration_s)
-        if e.sha256 in seen:                       # byte-identical copy: keep listed, point at the original
+        if e.sha256 in seen:  # byte-identical copy: keep listed, point at the original
             e.duplicate_of = seen[e.sha256]
             e.id = f"{e.sha256[:12]}-dup{sum(1 for x in entries if x.sha256 == e.sha256)}"
         else:

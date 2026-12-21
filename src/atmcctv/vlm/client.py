@@ -9,6 +9,7 @@ other GPU models first (`ModelRegistry.release_all`).
 Qwen3-VL grounding returns boxes on a 0-1000 grid relative to the image; `ask_json` callers convert
 them with `box_from_1000`.
 """
+
 from __future__ import annotations
 
 import atexit
@@ -42,9 +43,9 @@ class VLMError(RuntimeError):
 class VLMConfig:
     model: str = "vlm/Qwen3VL-4B-Instruct-Q4_K_M.gguf"
     mmproj: str = "vlm/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
-    port: int = 0                     # 0 = pick a free port
-    ctx: int = 8192                   # total KV context, shared by the slots
-    parallel: int = 2                 # llama-server slots (concurrent requests)
+    port: int = 0  # 0 = pick a free port
+    ctx: int = 8192  # total KV context, shared by the slots
+    parallel: int = 2  # llama-server slots (concurrent requests)
     image_max_tokens: int = 640
     batch: int = 2048
     ubatch: int = 512
@@ -87,7 +88,7 @@ def parse_json(text: str):
         i, j = body.find(opener), body.rfind(closer)
         if i >= 0 and j > i:
             try:
-                return json.loads(body[i:j + 1])
+                return json.loads(body[i : j + 1])
             except json.JSONDecodeError:
                 continue
     raise VLMError(f"no JSON in reply: {text[:200]!r}")
@@ -176,20 +177,52 @@ class VLM:
                 self.close()
             md = models_dir()
             c = self.cfg
-            args = [str(self._server_exe()), "-m", str(md / c.model), "--mmproj", str(md / c.mmproj),
-                    "-ngl", "99", "-c", str(c.ctx), "-np", str(c.parallel), "-fa", "on",
-                    "-ctk", c.kv_type, "-ctv", c.kv_type, "-b", str(c.batch), "-ub", str(c.ubatch),
-                    "--cont-batching", "--reasoning", "off", "--host", "127.0.0.1", "--port", str(self.port),
-                    "--image-max-tokens", str(c.image_max_tokens), "--no-webui"]
+            args = [
+                str(self._server_exe()),
+                "-m",
+                str(md / c.model),
+                "--mmproj",
+                str(md / c.mmproj),
+                "-ngl",
+                "99",
+                "-c",
+                str(c.ctx),
+                "-np",
+                str(c.parallel),
+                "-fa",
+                "on",
+                "-ctk",
+                c.kv_type,
+                "-ctv",
+                c.kv_type,
+                "-b",
+                str(c.batch),
+                "-ub",
+                str(c.ubatch),
+                "--cont-batching",
+                "--reasoning",
+                "off",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(self.port),
+                "--image-max-tokens",
+                str(c.image_max_tokens),
+                "--no-webui",
+            ]
             log.info("starting llama-server: %s (%d slots, ctx %d)", c.model, c.parallel, c.ctx)
             with open(data_dir() / "llama-server.log", "ab") as logf:
-                self._proc = subprocess.Popen(args, stdout=logf, stderr=logf, stdin=subprocess.DEVNULL,
-                                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                self._proc = subprocess.Popen(
+                    args,
+                    stdout=logf,
+                    stderr=logf,
+                    stdin=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
             t0 = time.time()
             while time.time() - t0 < c.startup_timeout_s:
                 if self._proc.poll() is not None:
-                    raise VLMError(f"llama-server exited with code {self._proc.returncode} "
-                                   f"(see data/llama-server.log)")
+                    raise VLMError(f"llama-server exited with code {self._proc.returncode} (see data/llama-server.log)")
                 if self.healthy():
                     log.info("llama-server ready in %.1fs", time.time() - t0)
                     self._ready = True
@@ -232,8 +265,14 @@ class VLM:
             return r.json()["choices"][0]["message"]["content"]
         raise VLMError("llama-server request failed after retry")
 
-    def ask(self, prompt: str, images: list[np.ndarray] | None = None, max_tokens: int = 512,
-            max_side: int = 1024, system: str | None = None) -> str:
+    def ask(
+        self,
+        prompt: str,
+        images: list[np.ndarray] | None = None,
+        max_tokens: int = 512,
+        max_side: int = 1024,
+        system: str | None = None,
+    ) -> str:
         self.start()
         content = [image_part(im, max_side) for im in (images or [])]
         content.append({"type": "text", "text": prompt})
@@ -243,8 +282,15 @@ class VLM:
     def ask_json(self, prompt: str, images: list[np.ndarray] | None = None, **kw):
         return parse_json(self.ask(prompt, images, **kw))
 
-    def chat_json(self, system: str, content: list[dict], schema: dict, max_tokens: int = 400,
-                  temperature: float = 0.05, strict: bool | None = None) -> dict:
+    def chat_json(
+        self,
+        system: str,
+        content: list[dict],
+        schema: dict,
+        max_tokens: int = 400,
+        temperature: float = 0.05,
+        strict: bool | None = None,
+    ) -> dict:
         """One request whose reply is a JSON object following `schema`.
 
         strict=True constrains sampling to the exact schema (json_schema response format). llama.cpp evaluates
@@ -257,9 +303,15 @@ class VLM:
             strict = bool((get_config().get("vlm") or {}).get("strict_schema", False))
         fmt = {"type": "json_schema", "json_schema": schema} if strict else {"type": "json_object"}
         sys_text = system if strict else system + "\n\n" + schema_hint(schema)
-        raw = self._post({"messages": [{"role": "system", "content": sys_text}, {"role": "user", "content": content}],
-                          "response_format": fmt, "temperature": temperature, "repeat_penalty": 1.1,
-                          "max_tokens": max_tokens})
+        raw = self._post(
+            {
+                "messages": [{"role": "system", "content": sys_text}, {"role": "user", "content": content}],
+                "response_format": fmt,
+                "temperature": temperature,
+                "repeat_penalty": 1.1,
+                "max_tokens": max_tokens,
+            }
+        )
         try:
             out = json.loads(raw)
         except json.JSONDecodeError:
@@ -268,8 +320,9 @@ class VLM:
             raise VLMError(f"expected a JSON object, got {type(out).__name__}")
         return out
 
-    def map_parallel(self, fn: Callable[[Any], Any], items: list, on_done: Callable[[int, Any, Exception | None],
-                     None] | None = None) -> list:
+    def map_parallel(
+        self, fn: Callable[[Any], Any], items: list, on_done: Callable[[int, Any, Exception | None], None] | None = None
+    ) -> list:
         """Run fn(item) for every item across the server slots; returns results in order (None on error)."""
         if not items:
             return []

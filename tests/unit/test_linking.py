@@ -26,24 +26,31 @@ def test_point_in_polygon_normalised():
 
 
 def test_fascia_far_pedestrian_never_ranks(cfg):
-    far = track(1, 0, 60, [900, 400, 960, 560])          # small person seen through the doorway
-    near = track(2, 20, 50, [500, 0, 1400, 1080])         # fills the frame at the machine
+    far = track(1, 0, 60, [900, 400, 960, 560])  # small person seen through the doorway
+    near = track(2, 20, 50, [500, 0, 1400, 1080])  # fills the frame at the machine
     c = score_tracks([far, near], 40.0, 90, 30, {}, "fascia", W, H, cfg)
     assert [x.track_id for x in c] == [2]
 
 
 def test_fascia_track_inside_window_ranks_first(cfg):
-    early = track(1, 0, 10, [500, 0, 1400, 1080])         # customer long before the transaction
+    early = track(1, 0, 10, [500, 0, 1400, 1080])  # customer long before the transaction
     cust = track(2, 100, 140, [500, 0, 1400, 1080])
     c = score_tracks([early, cust], 130.0, 30, 30, {}, "fascia", W, H, cfg)
     assert c[0].track_id == 2
 
 
 def test_lobby_hand_in_keypad(cfg):
-    rois = {"atm_zone": [[0.3, 0.3], [0.7, 0.3], [0.7, 0.9], [0.3, 0.9]],
-            "keypad": [[0.45, 0.5], [0.55, 0.5], [0.55, 0.6], [0.45, 0.6]]}
+    rois = {
+        "atm_zone": [[0.3, 0.3], [0.7, 0.3], [0.7, 0.9], [0.3, 0.9]],
+        "keypad": [[0.45, 0.5], [0.55, 0.5], [0.55, 0.6], [0.45, 0.6]],
+    }
     k_use = np.zeros((17, 3), np.float32)
-    k_use[[5, 6, 11, 12]] = [[0.45 * W, 0.4 * H, 1], [0.55 * W, 0.4 * H, 1], [0.46 * W, 0.7 * H, 1], [0.54 * W, 0.7 * H, 1]]
+    k_use[[5, 6, 11, 12]] = [
+        [0.45 * W, 0.4 * H, 1],
+        [0.55 * W, 0.4 * H, 1],
+        [0.46 * W, 0.7 * H, 1],
+        [0.54 * W, 0.7 * H, 1],
+    ]
     k_use[9] = [0.5 * W, 0.55 * H, 1]
     k_stand = k_use.copy()
     k_stand[9] = [0.35 * W, 0.8 * H, 1]

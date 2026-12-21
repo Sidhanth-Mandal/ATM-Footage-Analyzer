@@ -5,6 +5,7 @@ Everything goes under C:/ATMCCTV (override with ATMCCTV_ROOT). Safe to re-run: e
     python scripts/download_recon_models.py            # everything
     python scripts/download_recon_models.py realdenseface codeformer
 """
+
 from __future__ import annotations
 
 import os
@@ -35,24 +36,47 @@ def realdenseface() -> None:
 
 def instantrestore() -> None:
     hf_hub_download("hwdz15508/InstantRestore", "final_model_ckpt.pt", local_dir=MODELS / "instantrestore")
-    snapshot_download("stabilityai/sd-turbo", local_dir=MODELS / "sd-turbo",
-                      allow_patterns=["model_index.json", "scheduler/*", "tokenizer/*", "text_encoder/config.json",
-                                      "text_encoder/model.fp16.safetensors", "unet/config.json",
-                                      "unet/diffusion_pytorch_model.fp16.safetensors", "vae/config.json",
-                                      "vae/diffusion_pytorch_model.fp16.safetensors"])
-    snapshot_download("stabilityai/sd-vae-ft-mse", local_dir=MODELS / "sd-vae-ft-mse",
-                      allow_patterns=["config.json", "diffusion_pytorch_model.safetensors"])
+    snapshot_download(
+        "stabilityai/sd-turbo",
+        local_dir=MODELS / "sd-turbo",
+        allow_patterns=[
+            "model_index.json",
+            "scheduler/*",
+            "tokenizer/*",
+            "text_encoder/config.json",
+            "text_encoder/model.fp16.safetensors",
+            "unet/config.json",
+            "unet/diffusion_pytorch_model.fp16.safetensors",
+            "vae/config.json",
+            "vae/diffusion_pytorch_model.fp16.safetensors",
+        ],
+    )
+    snapshot_download(
+        "stabilityai/sd-vae-ft-mse",
+        local_dir=MODELS / "sd-vae-ft-mse",
+        allow_patterns=["config.json", "diffusion_pytorch_model.safetensors"],
+    )
 
 
 def osdface() -> None:
-    snapshot_download("alecccdd/OSDFace", local_dir=MODELS / "osdface",
-                      allow_patterns=["associate_2.ckpt", "embedding_change_weights.pth",
-                                      "pytorch_lora_weights.safetensors"])
+    snapshot_download(
+        "alecccdd/OSDFace",
+        local_dir=MODELS / "osdface",
+        allow_patterns=["associate_2.ckpt", "embedding_change_weights.pth", "pytorch_lora_weights.safetensors"],
+    )
     # Stability removed the official SD 2.1 base repo; this is a byte-identical community mirror.
-    snapshot_download("sd2-community/stable-diffusion-2-1-base", local_dir=MODELS / "sd21-base",
-                      allow_patterns=["model_index.json", "scheduler/*", "unet/config.json",
-                                      "unet/diffusion_pytorch_model.fp16.safetensors", "vae/config.json",
-                                      "vae/diffusion_pytorch_model.fp16.safetensors"])
+    snapshot_download(
+        "sd2-community/stable-diffusion-2-1-base",
+        local_dir=MODELS / "sd21-base",
+        allow_patterns=[
+            "model_index.json",
+            "scheduler/*",
+            "unet/config.json",
+            "unet/diffusion_pytorch_model.fp16.safetensors",
+            "vae/config.json",
+            "vae/diffusion_pytorch_model.fp16.safetensors",
+        ],
+    )
 
 
 def codeformer() -> None:

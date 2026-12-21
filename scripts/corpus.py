@@ -1,7 +1,8 @@
 """Corpus commands (temporary entry point until the new CLI lands).
 
-    python scripts/corpus.py catalog PS04_demo_data/raw_videos
+python scripts/corpus.py catalog PS04_demo_data/raw_videos
 """
+
 from __future__ import annotations
 
 import argparse
@@ -61,11 +62,17 @@ def cmd_scan(a) -> None:
             sc.save(p)
         vs = visits(sc)
         video_s += e.duration_s
-        summary[e.id] = {"path": e.path, "duration_s": e.duration_s,
-                         "visits": [[round(v.t_start, 1), round(v.t_end, 1), v.max_people] for v in vs]}
+        summary[e.id] = {
+            "path": e.path,
+            "duration_s": e.duration_s,
+            "visits": [[round(v.t_start, 1), round(v.t_end, 1), v.max_people] for v in vs],
+        }
         busy = sum(v.duration for v in vs)
-        print(f"[{i}/{len(entries)}] {e.id} {e.path[-48:]:48} {e.duration_s / 60:5.1f} min  visits {len(vs):3d}  "
-              f"busy {busy / max(1, e.duration_s):4.0%}  {time.time() - t0:5.1f} s", flush=True)
+        print(
+            f"[{i}/{len(entries)}] {e.id} {e.path[-48:]:48} {e.duration_s / 60:5.1f} min  visits {len(vs):3d}  "
+            f"busy {busy / max(1, e.duration_s):4.0%}  {time.time() - t0:5.1f} s",
+            flush=True,
+        )
     (CORPUS / "visits.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     el = time.time() - t_all
     print(f"done: {video_s / 3600:.2f} h video in {el / 60:.1f} min ({video_s / max(el, 1e-6):.0f}x real time)")
@@ -113,8 +120,25 @@ def cmd_events(a) -> None:
                 thumbs = []
                 for dt in (-1.0, 0.0, 1.0):
                     name = f"{e.id}_{si}_{k}_{int(dt)}.jpg"
-                    r = subprocess.run(["ffmpeg", "-v", "quiet", "-ss", f"{max(0, v.t + dt):.2f}", "-i", str(vid),
-                                        "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True)
+                    r = subprocess.run(
+                        [
+                            "ffmpeg",
+                            "-v",
+                            "quiet",
+                            "-ss",
+                            f"{max(0, v.t + dt):.2f}",
+                            "-i",
+                            str(vid),
+                            "-frames:v",
+                            "1",
+                            "-f",
+                            "image2pipe",
+                            "-vcodec",
+                            "png",
+                            "-",
+                        ],
+                        capture_output=True,
+                    )
                     img = cv2.imdecode(np.frombuffer(r.stdout, np.uint8), cv2.IMREAD_COLOR)
                     if img is None:
                         continue
@@ -129,19 +153,27 @@ def cmd_events(a) -> None:
                     thumbs.append(name)
                 rows.append((e, si, s, v, thumbs))
         out[e.id] = clip
-        print(f"[{i}/{len(entries)}] {e.path[-48:]:48} zones {len(zones)} sessions {len(sess):3d} "
-              f"events {sum(len(c['events']) for c in clip['sessions']):3d}  {time.time() - t0:5.1f} s", flush=True)
+        print(
+            f"[{i}/{len(entries)}] {e.path[-48:]:48} zones {len(zones)} sessions {len(sess):3d} "
+            f"events {sum(len(c['events']) for c in clip['sessions']):3d}  {time.time() - t0:5.1f} s",
+            flush=True,
+        )
     (CORPUS / "events.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
-    h = ["<!doctype html><meta charset=utf-8><title>Event review</title><style>body{font:13px Segoe UI,Arial;margin:16px}"
-         "td{border-bottom:1px solid #ccc;padding:4px;vertical-align:top}img{margin-right:4px}.k{font-weight:600}"
-         ".card_insert{color:#0a58ca}.cash_taken{color:#198754}</style>",
-         "<h2>Detected transaction events</h2><p>Frames at t-1 s, t, t+1 s. Mark wrong rows in your notes "
-         "(clip id, session, event, correct second).</p><table>"]
+    h = [
+        "<!doctype html><meta charset=utf-8><title>Event review</title><style>body{font:13px Segoe UI,Arial;margin:16px}"
+        "td{border-bottom:1px solid #ccc;padding:4px;vertical-align:top}img{margin-right:4px}.k{font-weight:600}"
+        ".card_insert{color:#0a58ca}.cash_taken{color:#198754}</style>",
+        "<h2>Detected transaction events</h2><p>Frames at t-1 s, t, t+1 s. Mark wrong rows in your notes "
+        "(clip id, session, event, correct second).</p><table>",
+    ]
     for e, si, s, v, thumbs in rows:
-        h.append(f"<tr><td><div class='k {v.kind}'>{v.kind} @ {v.t:.1f} s</div>{html.escape(e.path[-60:])}<br>"
-                 f"clip {e.id} · session {si} ({s.t_start:.0f}-{s.t_end:.0f} s)<br>{v.method} · conf {v.confidence:.2f}"
-                 f"{' · ' + ', '.join(v.flags) if v.flags else ''}</td><td>"
-                 + "".join(f"<img src='img/{t}'>" for t in thumbs) + "</td></tr>")
+        h.append(
+            f"<tr><td><div class='k {v.kind}'>{v.kind} @ {v.t:.1f} s</div>{html.escape(e.path[-60:])}<br>"
+            f"clip {e.id} · session {si} ({s.t_start:.0f}-{s.t_end:.0f} s)<br>{v.method} · conf {v.confidence:.2f}"
+            f"{' · ' + ', '.join(v.flags) if v.flags else ''}</td><td>"
+            + "".join(f"<img src='img/{t}'>" for t in thumbs)
+            + "</td></tr>"
+        )
     h.append("</table>")
     (rev / "index.html").write_text("\n".join(h), encoding="utf-8")
     print(f"done in {(time.time() - t_all) / 60:.1f} min; review: {rev / 'index.html'}")
@@ -165,12 +197,20 @@ def cmd_synth(a) -> None:
     cat = load_catalog(CORPUS / "catalog.json")
     events = json.loads((CORPUS / "events.json").read_text(encoding="utf-8"))
     picks = choose_sessions(cat, events, a.max_min)
-    picks = sorted(picks, key=lambda p: not p.monochrome)[: a.n]       # keep every IR clip, then the rest
+    picks = sorted(picks, key=lambda p: not p.monochrome)[: a.n]  # keep every IR clip, then the rest
     import os
+
     prefix = os.path.relpath(demo / "raw_videos", out).replace("\\", "/")
     rows = write_manifest(picks, atms, out / "clip_manifest.csv", prefix)
     for r in rows:
-        print(r["clip_id"], r["atm_id"], r["role"], r["txn_card_insert_sec"], r["txn_cash_taken_sec"], r["source_file"][-50:])
+        print(
+            r["clip_id"],
+            r["atm_id"],
+            r["role"],
+            r["txn_card_insert_sec"],
+            r["txn_cash_taken_sec"],
+            r["source_file"][-50:],
+        )
     if a.build:
         tool = demo / "_tools" / "build_ps04.py"
         subprocess.run([sys.executable, str(tool), "build", str(out)], check=True)

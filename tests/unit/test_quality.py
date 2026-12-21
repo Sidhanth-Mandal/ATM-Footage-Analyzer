@@ -6,8 +6,18 @@ from atmcctv.core.quality import finalize, grade_of, sub_scores
 
 
 def raw(**kw):
-    base = dict(yaw=0.0, pitch=0.0, roll=0.0, iod_px=60.0, lap_var=500.0, mean_luma=0.5, clip_frac=0.0,
-                lr_ratio=1.0, visible_frac=0.9, fiqa_raw=0.80)
+    base = dict(
+        yaw=0.0,
+        pitch=0.0,
+        roll=0.0,
+        iod_px=60.0,
+        lap_var=500.0,
+        mean_luma=0.5,
+        clip_frac=0.0,
+        lr_ratio=1.0,
+        visible_frac=0.9,
+        fiqa_raw=0.80,
+    )
     base.update(kw)
     return base
 
@@ -40,12 +50,15 @@ def test_illumination(cfg):
     assert sub_scores(raw(clip_frac=0.1), cfg)["illumination"] == pytest.approx((e * k * y) ** (1 / 3))
 
 
-@pytest.mark.parametrize("kw,edge,hoof,cap", [
-    (dict(iod_px=14.0), False, False, "IOD"),
-    ({}, True, False, "edge"),
-    ({}, False, True, "head out of frame"),
-    (dict(visible_frac=0.30), False, False, "visible"),
-])
+@pytest.mark.parametrize(
+    "kw,edge,hoof,cap",
+    [
+        (dict(iod_px=14.0), False, False, "IOD"),
+        ({}, True, False, "edge"),
+        ({}, False, True, "head out of frame"),
+        (dict(visible_frac=0.30), False, False, "visible"),
+    ],
+)
 def test_caps_force_grade_c(cfg, kw, edge, hoof, cap):
     q = finalize(raw(**kw), [], cfg, touches_edge=edge, head_out_of_frame=hoof)
     assert q.total <= 54

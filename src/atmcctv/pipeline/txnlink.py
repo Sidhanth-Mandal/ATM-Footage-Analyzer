@@ -8,6 +8,7 @@
 Offsets come from `timebase.offset` (manual > solved > atm_master); the window absorbs the residual
 uncertainty and is investigator-configurable.
 """
+
 from __future__ import annotations
 
 import re
@@ -25,6 +26,7 @@ from ..timebase.clock import ClockMap, cam_epoch
 @dataclass
 class TxnTarget:
     """One bank transaction to find on camera (all times bank clock, naive)."""
+
     atm_id: str
     rrn: str | None
     stan: str | None
@@ -38,7 +40,7 @@ class TxnTarget:
     t_notes_taken: datetime | None
     t_response: datetime | None
     session: EjSession | None = None
-    source: str = "ej"                  # ej | statement | complaint | manual
+    source: str = "ej"  # ej | statement | complaint | manual
 
     @property
     def anchor(self) -> datetime:
@@ -54,7 +56,7 @@ class TxnTarget:
 @dataclass
 class CaseDocs:
     atms: dict[str, AtmRecord] = field(default_factory=dict)
-    ej: dict[str, list[EjSession]] = field(default_factory=dict)          # atm_id -> sessions
+    ej: dict[str, list[EjSession]] = field(default_factory=dict)  # atm_id -> sessions
     statements: dict[str, list[StatementLine]] = field(default_factory=dict)
     complaints: list[Complaint] = field(default_factory=list)
 
@@ -62,10 +64,22 @@ class CaseDocs:
         return self.ej.get(atm_id.upper(), [])
 
     def _target(self, s: EjSession, op: EjOperation | None, source: str = "ej") -> TxnTarget:
-        return TxnTarget(s.atm_id or "", op.rrn if op else None, op.stan if op else None,
-                         op.opcode if op else "SESSION", op.amount if op else None, op.resp if op else None,
-                         s.card_number, s.t_start, s.t_end, s.card_inserted, s.notes_taken,
-                         op.t_response if op else None, s, source)
+        return TxnTarget(
+            s.atm_id or "",
+            op.rrn if op else None,
+            op.stan if op else None,
+            op.opcode if op else "SESSION",
+            op.amount if op else None,
+            op.resp if op else None,
+            s.card_number,
+            s.t_start,
+            s.t_end,
+            s.card_inserted,
+            s.notes_taken,
+            op.t_response if op else None,
+            s,
+            source,
+        )
 
     def find(self, ref: str) -> TxnTarget | None:
         """Look up by RRN (12 digits) or STAN (6 digits) across all journals."""
@@ -73,23 +87,37 @@ class CaseDocs:
         for sessions in self.ej.values():
             for s in sessions:
                 for op in s.operations:
-                    if ref and (op.rrn == ref or (len(ref) <= 6 and op.stan and op.stan.lstrip("0") == ref.lstrip("0"))):
+                    if ref and (
+                        op.rrn == ref or (len(ref) <= 6 and op.stan and op.stan.lstrip("0") == ref.lstrip("0"))
+                    ):
                         return self._target(s, op)
         # not in any journal: fall back to the statement line (time = posting time, less precise)
         for lines in self.statements.values():
             for ln in lines:
                 if ln.is_atm_withdrawal and ln.ref_no == ref and ln.t:
-                    return TxnTarget(ln.atm_id or "", ref, ln.stan, "CASH WITHDRAWAL", ln.debit, "00", None,
-                                     ln.t - timedelta(seconds=30), ln.t + timedelta(seconds=30), None, None, ln.t,
-                                     None, "statement")
+                    return TxnTarget(
+                        ln.atm_id or "",
+                        ref,
+                        ln.stan,
+                        "CASH WITHDRAWAL",
+                        ln.debit,
+                        "00",
+                        None,
+                        ln.t - timedelta(seconds=30),
+                        ln.t + timedelta(seconds=30),
+                        None,
+                        None,
+                        ln.t,
+                        None,
+                        "statement",
+                    )
         return None
 
     def near(self, atm_id: str, t_bank: datetime, tol_s: float = 120.0) -> list[TxnTarget]:
         """EJ operations at an ATM within `tol_s` of a bank time (for 'I only know the time' cases)."""
         out = []
         for s in self.sessions(atm_id):
-            if abs((s.t_start - t_bank).total_seconds()) <= tol_s or (
-                    s.t_end and s.t_start <= t_bank <= s.t_end):
+            if abs((s.t_start - t_bank).total_seconds()) <= tol_s or (s.t_end and s.t_start <= t_bank <= s.t_end):
                 ops = [o for o in s.operations if "WITHDRAW" in o.opcode] or s.operations or [None]
                 out.extend(self._target(s, o) for o in ops)
         return sorted(out, key=lambda x: abs((x.anchor - t_bank).total_seconds()))
@@ -127,23 +155,30 @@ def load_case_docs(*folders: str | Path, date_order: str = "DMY") -> CaseDocs:
 @dataclass
 class ClipLocation:
     """Where a transaction falls inside one clip (video seconds)."""
+
     in_clip: bool
     offset_s: float
-    window: tuple[float, float] | None       # search window, clipped to the clip
-    t_anchor: float | None                    # anchor bank time mapped into the clip
+    window: tuple[float, float] | None  # search window, clipped to the clip
+    t_anchor: float | None  # anchor bank time mapped into the clip
     t_card: float | None
     t_cash: float | None
     t_start: float | None
     t_end: float | None
-    camera_time: str | None                   # anchor in camera-clock time (what the overlay shows)
+    camera_time: str | None  # anchor in camera-clock time (what the overlay shows)
     notes: list[str] = field(default_factory=list)
 
     def to_json(self) -> dict:
         return asdict(self)
 
 
-def locate(target: TxnTarget, cm: ClockMap, offset_s: float, before_s: float = 90.0, after_s: float = 30.0,
-           duration_s: float | None = None) -> ClipLocation:
+def locate(
+    target: TxnTarget,
+    cm: ClockMap,
+    offset_s: float,
+    before_s: float = 90.0,
+    after_s: float = 30.0,
+    duration_s: float | None = None,
+) -> ClipLocation:
     def to_t(t: datetime | None) -> float | None:
         return cm.t_of(cam_epoch(t) + offset_s) if t else None
 
@@ -154,18 +189,39 @@ def locate(target: TxnTarget, cm: ClockMap, offset_s: float, before_s: float = 9
     if t_anchor is None:
         # outside the clip: report how far, so the investigator knows which clip / offset to try
         gap = lo - anchor_cam if anchor_cam < lo else anchor_cam - hi
-        notes.append(f"transaction is {gap:.0f} s {'before' if anchor_cam < lo else 'after'} this clip "
-                     f"(camera clock {datetime.utcfromtimestamp(lo):%H:%M:%S}-{datetime.utcfromtimestamp(hi):%H:%M:%S})")
-        return ClipLocation(False, offset_s, None, None, None, None, None, None,
-                            datetime.utcfromtimestamp(anchor_cam).isoformat(), notes)
+        notes.append(
+            f"transaction is {gap:.0f} s {'before' if anchor_cam < lo else 'after'} this clip "
+            f"(camera clock {datetime.utcfromtimestamp(lo):%H:%M:%S}-{datetime.utcfromtimestamp(hi):%H:%M:%S})"
+        )
+        return ClipLocation(
+            False,
+            offset_s,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            datetime.utcfromtimestamp(anchor_cam).isoformat(),
+            notes,
+        )
     t0 = t_anchor - before_s
     t1 = t_anchor + after_s
     end = duration_s if duration_s is not None else max(s.t_to for s in cm.segments)
     if t0 < 0 or t1 > end:
         notes.append("search window clipped to the clip boundaries")
-    return ClipLocation(True, offset_s, (max(0.0, t0), min(end, t1)), t_anchor, to_t(target.t_card_inserted),
-                        to_t(target.t_notes_taken), to_t(target.t_start), to_t(target.t_end),
-                        datetime.utcfromtimestamp(anchor_cam).isoformat(), notes)
+    return ClipLocation(
+        True,
+        offset_s,
+        (max(0.0, t0), min(end, t1)),
+        t_anchor,
+        to_t(target.t_card_inserted),
+        to_t(target.t_notes_taken),
+        to_t(target.t_start),
+        to_t(target.t_end),
+        datetime.utcfromtimestamp(anchor_cam).isoformat(),
+        notes,
+    )
 
 
 def atm_for_clip(file_name: str, clock_prefix: str, atms: dict[str, AtmRecord]) -> str | None:

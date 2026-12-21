@@ -1,4 +1,5 @@
 """File layout under data/ (paths are stored relative to data/ in the DB)."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -49,10 +50,6 @@ def face_search_dir(search_id: str) -> Path:
 
 def exports_dir(case_id: str) -> Path:
     return case_dir(case_id) / "exports"
-
-
-def index_dir() -> Path:
-    return root() / "index"
 
 
 def tmp_dir() -> Path:

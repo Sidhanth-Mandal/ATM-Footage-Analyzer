@@ -3,6 +3,7 @@
 Images are encoded on the GPU in FP16 by the worker; query texts are encoded by the API on the CPU (the text
 tower alone is small, and keeps the API off the GPU the worker and llama-server share).
 """
+
 from __future__ import annotations
 
 import threading
@@ -23,10 +24,12 @@ def model_path():
 class SigLIP:
     def __init__(self, device: str = "cuda", fp16: bool = True):
         import torch
+
         self.torch = torch
         self.device = device if (device.startswith("cuda") and torch.cuda.is_available()) else "cpu"
         self.dtype = torch.float16 if (fp16 and self.device != "cpu") else torch.float32
         from transformers import AutoModel, AutoProcessor
+
         p = str(model_path())
         self.proc = AutoProcessor.from_pretrained(p, local_files_only=True)
         self.model = AutoModel.from_pretrained(p, local_files_only=True, dtype=self.dtype).to(self.device).eval()
@@ -40,10 +43,11 @@ class SigLIP:
 
     def encode_images(self, bgr: list[np.ndarray], batch: int = 32) -> np.ndarray:
         from PIL import Image
+
         out = []
         with self.torch.inference_mode():
             for i in range(0, len(bgr), batch):
-                pils = [Image.fromarray(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)) for im in bgr[i:i + batch]]
+                pils = [Image.fromarray(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)) for im in bgr[i : i + batch]]
                 x = self.proc(images=pils, return_tensors="pt").to(self.device)
                 x["pixel_values"] = x["pixel_values"].to(self.dtype)
                 out.append(self._unit(self.model.get_image_features(**x)))
@@ -51,8 +55,9 @@ class SigLIP:
 
     def encode_texts(self, texts: list[str]) -> np.ndarray:
         with self.torch.inference_mode():
-            x = self.proc(text=texts, padding="max_length", max_length=64, truncation=True,
-                          return_tensors="pt").to(self.device)
+            x = self.proc(text=texts, padding="max_length", max_length=64, truncation=True, return_tensors="pt").to(
+                self.device
+            )
             return self._unit(self.model.get_text_features(**x))
 
 

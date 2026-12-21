@@ -16,7 +16,8 @@ Design docs and demo screenshots are kept local for now (the `docs/` folder is g
 | Vectors | `data/milvus` | Milvus Lite gRPC server on `127.0.0.1:19530` (`faces`, `templates`, `appearance` collections) |
 | Evidence PDF | `src/atmcctv/evidence.py` | ReportLab |
 | Frontend | `frontend/` | React 18 + TS + Vite + TanStack Query + Tailwind; types generated from OpenAPI |
-| Scripts | `scripts/` | model download, Kaggle fetch, format set, labelling, calibration, evaluation, benchmarks, smoke test |
+| CLI | `src/atmcctv/cli.py`, `appearance/cli.py` | single-clip analysis, admin tasks, and batch indexing / search / alert listing with HTML dashboards (see below) |
+| Scripts | `scripts/` | model download, Kaggle fetch, format set, labelling, calibration, evaluation, smoke test; one-off benchmarks and research scripts live in `scripts/experiments/` |
 
 ## Quick start (Windows)
 
@@ -72,12 +73,30 @@ Open http://127.0.0.1:8000 (the API serves `frontend/dist`). For frontend develo
 
 More users: Admin page, or `atmcctv create-user <name> --role investigator`.
 
+### Command line (no browser)
+
+```powershell
+atmcctv extract-episodes <video|dir> --json-out data\episodes.json   # people-present windows only, no database
+atmcctv index <video|dir> --case CASE-REF [--faces] [--atm CODE]      # register clips + run the whole job graph here
+atmcctv search "blue tshirt backpack" --case CASE-REF --top-k 10      # People Search from the terminal
+atmcctv list-suspicious --min-score 38                                # flagged episodes
+atmcctv list-episodes; atmcctv list-tracks
+```
+
+`index`, `search` and `list-suspicious` also write a self-contained HTML dashboard (alert cards with scene
+snapshots, person cards with clothing/accessory badges and keyframes) to `data\reports\` (or `--report FILE`).
+`index` runs the case's jobs in its own process, so stop the GPU worker while it runs.
+
 ## Workflow
 
 1. **Cases → New case**, then upload footage. Choose *transaction clip* for the footage around the withdrawal and
    *gallery clip* for other footage to search. Pick the ATM (camera type, ROIs, time zone).
 2. Ingest runs automatically: SHA-256, ffprobe, trial decode, normalisation (VFR, interlaced, raw streams,
    vendor containers), browser proxy. Proprietary or encrypted files get an error with vendor export steps.
+   Tracking then finds the people-present windows first (`coarse.presence: motion`: the person detector only
+   runs on frames with motion plus a 4 s heartbeat, and people printed on wall posters are rejected) and runs
+   the tracked pose + face pass only inside them. `coarse.presence: scan` restores the detector-on-every-frame
+   finder.
 3. **Setup**: check the time mapping (OCR of the timestamp overlay, `creation_time` metadata, or a manual start
    time) and set the clock offset (DVR clock − journal clock). For lobby cameras draw the ATM zone, keypad, cash
    and card slot polygons on a frame.
@@ -95,7 +114,8 @@ More users: Admin page, or `atmcctv create-user <name> --role investigator`.
 ## Verification
 
 ```powershell
-.venv\Scripts\python -m pytest tests/unit              # quality maths, time map, linking, audit chain, RBAC, embedding guard
+.venv\Scripts\python -m pytest tests/unit              # quality maths, time map, linking, audit chain, RBAC, embedding guard, presence finder
+.venv\Scripts\ruff check src scripts tests; .venv\Scripts\ruff format --check src scripts tests
 .venv\Scripts\python scripts\make_formats.py           # 16 format/edge-case files in samples/formats
 .venv\Scripts\python scripts\evaluate.py --ingest      # accept/reject + error code per file
 .venv\Scripts\python scripts\evaluate.py --timemap-synthetic

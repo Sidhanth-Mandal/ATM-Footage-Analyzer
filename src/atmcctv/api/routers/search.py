@@ -1,4 +1,5 @@
 """Face search over the Milvus face collections (no torch here: query embeddings come from the DB)."""
+
 from __future__ import annotations
 
 import hashlib
@@ -28,27 +29,57 @@ router = APIRouter(tags=["search"])
 
 
 def _face_brief(f: FaceRow) -> dict:
-    return {"id": f.id, "pts": f.pts, "wall_time": f.wall_time, "total": f.total, "grade": f.grade,
-            "flags": f.flags_json, "searchable": f.searchable, "crop_url": f"/media/face/{f.id}/crop",
-            "aligned_url": f"/media/face/{f.id}/aligned", "track_id": f.track_id, "clip_id": f.clip_id}
+    return {
+        "id": f.id,
+        "pts": f.pts,
+        "wall_time": f.wall_time,
+        "total": f.total,
+        "grade": f.grade,
+        "flags": f.flags_json,
+        "searchable": f.searchable,
+        "crop_url": f"/media/face/{f.id}/crop",
+        "aligned_url": f"/media/face/{f.id}/aligned",
+        "track_id": f.track_id,
+        "clip_id": f.clip_id,
+    }
 
 
 def _hit_out(s: Session, h: SearchHit) -> S.HitOut:
     tr = s.get(Track, h.track_id)
     c = s.get(Clip, tr.clip_id)
     faces = [_face_brief(f) for f in (s.get(FaceRow, i) for i in h.top_face_ids_json) if f]
-    return S.HitOut(id=h.id, track_id=tr.id, track_no=tr.track_no, clip_id=c.id, clip_name=c.orig_name,
-                    case_id=c.case_id, score=h.score, band=h.band, parts=h.parts_json, faces=faces, review=h.review,
-                    reviewed_by=h.reviewed_by, reviewed_at=h.reviewed_at, note=h.note)
+    return S.HitOut(
+        id=h.id,
+        track_id=tr.id,
+        track_no=tr.track_no,
+        clip_id=c.id,
+        clip_name=c.orig_name,
+        case_id=c.case_id,
+        score=h.score,
+        band=h.band,
+        parts=h.parts_json,
+        faces=faces,
+        review=h.review,
+        reviewed_by=h.reviewed_by,
+        reviewed_at=h.reviewed_at,
+        note=h.note,
+    )
 
 
 def _search_out(s: Session, sr: Search) -> S.SearchOut:
     hits = s.exec(select(SearchHit).where(SearchHit.search_id == sr.id).order_by(SearchHit.score.desc())).all()
     q = [_face_brief(f) for f in (s.get(FaceRow, i) for i in sr.query_face_ids_json) if f]
     bands, calibrated = effective_bands(sr.bands_json)
-    return S.SearchOut(search_id=sr.id, case_id=sr.case_id, query_faces=q, bands=bands, calibrated=calibrated,
-                       hits=[_hit_out(s, h) for h in hits], not_comparable=sr.not_comparable_json or [],
-                       created_at=sr.created_at)
+    return S.SearchOut(
+        search_id=sr.id,
+        case_id=sr.case_id,
+        query_faces=q,
+        bands=bands,
+        calibrated=calibrated,
+        hits=[_hit_out(s, h) for h in hits],
+        not_comparable=sr.not_comparable_json or [],
+        created_at=sr.created_at,
+    )
 
 
 @router.post("/search", response_model=S.SearchOut)
@@ -64,8 +95,11 @@ def search(body: S.SearchIn, u: User = Depends(investigator)):
             if s.get(Clip, f.clip_id).case_id != body.case_id:
                 raise APIError(400, "BAD_FACE", f"face {fid} is not in this case")
             if not f.searchable or f.embedding is None:
-                raise APIError(400, "NOT_SEARCHABLE", f"face {fid} is not searchable (grade C, covered face or "
-                                                      "low visibility); choose a searchable face")
+                raise APIError(
+                    400,
+                    "NOT_SEARCHABLE",
+                    f"face {fid} is not searchable (grade C, covered face or low visibility); choose a searchable face",
+                )
             faces.append(f)
         vecs = np.stack([np.frombuffer(f.embedding, np.float32) for f in faces])
         q, _ = emb.template(vecs, [f.total for f in faces])
@@ -94,9 +128,16 @@ def search(body: S.SearchIn, u: User = Depends(investigator)):
             band = band_of(r["score"], bands)
             if band is None:
                 continue
-            s.add(SearchHit(search_id=sr.id, track_id=tid, score=float(r["score"]), band=band,
-                            parts_json={"template_sim": r.get("template_sim"), "top3_mean": r.get("top3_mean")},
-                            top_face_ids_json=r.get("top_face_ids", [])))
+            s.add(
+                SearchHit(
+                    search_id=sr.id,
+                    track_id=tid,
+                    score=float(r["score"]),
+                    band=band,
+                    parts_json={"template_sim": r.get("template_sim"), "top3_mean": r.get("top3_mean")},
+                    top_face_ids_json=r.get("top_face_ids", []),
+                )
+            )
             n_hits += 1
         nc = []
         templ_tracks = {t.track_id for t in s.exec(select(Template)).all()}
@@ -120,12 +161,33 @@ def search(body: S.SearchIn, u: User = Depends(investigator)):
                 reason = "face partly covered"
             else:
                 reason = "no searchable face"
-            nc.append({"track_id": tr.id, "track_no": tr.track_no, "clip_id": c.id, "clip_name": c.orig_name,
-                       "reason": f"not comparable: {reason}", "face": _face_brief(best) if best else None})
+            nc.append(
+                {
+                    "track_id": tr.id,
+                    "track_no": tr.track_no,
+                    "clip_id": c.id,
+                    "clip_name": c.orig_name,
+                    "reason": f"not comparable: {reason}",
+                    "face": _face_brief(best) if best else None,
+                }
+            )
         sr.not_comparable_json = nc
-        audit.append(s, "search_executed", user_id=u.id, role=u.role, object_type="search", object_id=sr.id,
-                     details={"case_id": body.case_id, "query_face_ids": body.face_ids, "hits": n_hits,
-                              "not_comparable": len(nc), "bands": bands, "calibrated": calibrated})
+        audit.append(
+            s,
+            "search_executed",
+            user_id=u.id,
+            role=u.role,
+            object_type="search",
+            object_id=sr.id,
+            details={
+                "case_id": body.case_id,
+                "query_face_ids": body.face_ids,
+                "hits": n_hits,
+                "not_comparable": len(nc),
+                "bands": bands,
+                "calibrated": calibrated,
+            },
+        )
         s.flush()
         return _search_out(s, sr)
 
@@ -142,7 +204,10 @@ def get_search(search_id: int, u: User = Depends(viewer), s: Session = Depends(g
 @router.get("/cases/{case_id}/searches", response_model=list[S.SearchOut])
 def case_searches(case_id: str, u: User = Depends(viewer), s: Session = Depends(get_db)):
     case_or_404(s, u, case_id)
-    return [_search_out(s, sr) for sr in s.exec(select(Search).where(Search.case_id == case_id).order_by(Search.id.desc())).all()]
+    return [
+        _search_out(s, sr)
+        for sr in s.exec(select(Search).where(Search.case_id == case_id).order_by(Search.id.desc())).all()
+    ]
 
 
 @router.post("/search_hits/{hit_id}/review", response_model=S.HitOut)
@@ -155,9 +220,22 @@ def review(hit_id: int, body: S.ReviewIn, u: User = Depends(investigator)):
         case_or_404(s, u, sr.case_id)
         prev = h.review
         h.review, h.reviewed_by, h.reviewed_at, h.note = body.decision, u.id, now(), body.note
-        audit.append(s, f"match_{body.decision}", user_id=u.id, role=u.role, object_type="search_hit", object_id=h.id,
-                     details={"search_id": sr.id, "track_id": h.track_id, "score": h.score, "band": h.band,
-                              "previous": prev, "note": body.note})
+        audit.append(
+            s,
+            f"match_{body.decision}",
+            user_id=u.id,
+            role=u.role,
+            object_type="search_hit",
+            object_id=h.id,
+            details={
+                "search_id": sr.id,
+                "track_id": h.track_id,
+                "score": h.score,
+                "band": h.band,
+                "previous": prev,
+                "note": body.note,
+            },
+        )
         return _hit_out(s, h)
 
 
@@ -175,17 +253,19 @@ def _video_search_out(s: Session, u: User, vfs: VideoFaceSearch) -> S.VideoFaceS
             if vfs.case_id and cid != vfs.case_id:
                 continue
             matches.append(S.VideoFaceMatchTrackOut(**m))
-        tracks_out.append(S.VideoQueryTrackOut(
-            track_no=tr["track_no"],
-            source=tr["source"],
-            t_start=tr["t_start"],
-            t_end=tr["t_end"],
-            faces_scored=tr.get("faces_scored", 0),
-            searchable_count=tr.get("searchable_count", 0),
-            skipped_reason=tr.get("skipped_reason"),
-            best_faces=[S.VideoQueryFaceOut(**f) for f in tr.get("best_faces") or []],
-            matches=matches,
-        ))
+        tracks_out.append(
+            S.VideoQueryTrackOut(
+                track_no=tr["track_no"],
+                source=tr["source"],
+                t_start=tr["t_start"],
+                t_end=tr["t_end"],
+                faces_scored=tr.get("faces_scored", 0),
+                searchable_count=tr.get("searchable_count", 0),
+                skipped_reason=tr.get("skipped_reason"),
+                best_faces=[S.VideoQueryFaceOut(**f) for f in tr.get("best_faces") or []],
+                matches=matches,
+            )
+        )
     return S.VideoFaceSearchOut(
         id=vfs.id,
         orig_name=vfs.orig_name,

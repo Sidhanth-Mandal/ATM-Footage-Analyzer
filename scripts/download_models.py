@@ -5,6 +5,7 @@ Usage:  python scripts/download_models.py [--skip-gfpgan] [--skip-appearance]
 Appearance stage weights: SigLIP 2 (Hugging Face, saved under models/hf/) and Qwen3-VL-4B GGUF + mmproj
 (models/vlm/). llama-server itself comes from a llama.cpp CUDA release unpacked to <tools>/llama.cpp/.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,6 +56,7 @@ def fetch(urls: list[str], dest: Path) -> None:
 
 def appearance(cfg, mdir: Path) -> None:
     from huggingface_hub import hf_hub_download, snapshot_download
+
     sig = mdir / str((cfg.get("appearance") or {}).get("siglip", "hf/siglip2-base-patch16-384"))
     if not (sig / "model.safetensors").exists():
         print(f"SigLIP 2 -> {sig}")
@@ -62,8 +64,10 @@ def appearance(cfg, mdir: Path) -> None:
     else:
         print(f"  cached {sig.name}")
     v = cfg.get("vlm") or {}
-    for rel in (v.get("model", "vlm/Qwen3VL-4B-Instruct-Q4_K_M.gguf"),
-                v.get("mmproj", "vlm/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf")):
+    for rel in (
+        v.get("model", "vlm/Qwen3VL-4B-Instruct-Q4_K_M.gguf"),
+        v.get("mmproj", "vlm/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"),
+    ):
         dest = mdir / rel
         if dest.exists():
             print(f"  cached {dest.name}")
@@ -88,8 +92,13 @@ def main() -> None:
     from uniface.model_store import verify_model_weights
 
     print("UniFace weights ->", mdir / "uniface")
-    for w in (SCRFDWeights.SCRFD_10G_KPS, AdaFaceWeights.IR_101, EDifFIQAWeights.M,
-              HeadPoseWeights.RESNET18, ParsingWeights.RESNET18):
+    for w in (
+        SCRFDWeights.SCRFD_10G_KPS,
+        AdaFaceWeights.IR_101,
+        EDifFIQAWeights.M,
+        HeadPoseWeights.RESNET18,
+        ParsingWeights.RESNET18,
+    ):
         p = verify_model_weights(w)
         print(f"  {w.value}: {p}")
 
@@ -111,6 +120,7 @@ def main() -> None:
     print("RapidOCR models (downloaded by the package on first use)")
     try:
         from rapidocr import RapidOCR
+
         RapidOCR()
         print("  RapidOCR ready")
     except Exception as e:
@@ -119,7 +129,7 @@ def main() -> None:
     print("\nModel files:")
     for p in sorted(mdir.rglob("*")):
         if p.is_file():
-            print(f"  {p.relative_to(mdir)}  {p.stat().st_size/1e6:.1f} MB  {sha256(p)[:16]}")
+            print(f"  {p.relative_to(mdir)}  {p.stat().st_size / 1e6:.1f} MB  {sha256(p)[:16]}")
 
 
 if __name__ == "__main__":

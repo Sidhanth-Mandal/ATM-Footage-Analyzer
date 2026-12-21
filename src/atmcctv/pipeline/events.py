@@ -18,6 +18,7 @@ Rules (calibrated on PS04 demo footage, see docs):
 
 Every event carries `method`, `confidence` and the evidence frame times so the UI can show why.
 """
+
 from __future__ import annotations
 
 import os
@@ -39,33 +40,39 @@ class EventParams:
     coarse_fps: float = 1.0
     fine_fps: float = 6.0
     fine_half_window_s: float = 3.0
-    crop_frac: float = 0.45        # wrist crop side as a fraction of the person box height
+    crop_frac: float = 0.45  # wrist crop side as a fraction of the person box height
     min_crop_px: int = 48
     note_conf: float = 0.45
     card_conf: float = 0.40
-    cash_window_s: float = 4.0     # hits closer than this belong to one banknote run
-    cash_min_hits: int = 3         # a run needs this many 1 fps hits (counting notes keeps them visible)
-    cash_gap_s: float = 40.0       # a second withdrawal needs this much banknote-free time ...
-    recontact_s: float = 8.0       # ... and a hand contact with the machine within this time before it
-    pre_s: float = 8.0             # search starts this long before the session's first contact
+    cash_window_s: float = 4.0  # hits closer than this belong to one banknote run
+    cash_min_hits: int = 3  # a run needs this many 1 fps hits (counting notes keeps them visible)
+    cash_gap_s: float = 40.0  # a second withdrawal needs this much banknote-free time ...
+    recontact_s: float = 8.0  # ... and a hand contact with the machine within this time before it
+    pre_s: float = 8.0  # search starts this long before the session's first contact
     post_s: float = 6.0
     card_search_s: float = 25.0
-    arrival_s: float = 6.0         # notes seen this soon after first contact were brought in, not dispensed
+    arrival_s: float = 6.0  # notes seen this soon after first contact were brought in, not dispensed
     zone_margin: float = 0.08
 
 
 @dataclass
 class Event:
-    kind: str                       # card_insert | cash_taken
-    t: float                        # seconds from clip start
+    kind: str  # card_insert | cash_taken
+    t: float  # seconds from clip start
     confidence: float
     method: str
-    evidence: list[float] = field(default_factory=list)   # frame times supporting the event
-    flags: list[str] = field(default_factory=list)        # session-level notes, e.g. cash_on_arrival
+    evidence: list[float] = field(default_factory=list)  # frame times supporting the event
+    flags: list[str] = field(default_factory=list)  # session-level notes, e.g. cash_on_arrival
 
     def to_json(self) -> dict:
-        return {"kind": self.kind, "t": round(self.t, 2), "confidence": round(self.confidence, 3),
-                "method": self.method, "evidence": [round(x, 2) for x in self.evidence], "flags": self.flags}
+        return {
+            "kind": self.kind,
+            "t": round(self.t, 2),
+            "confidence": round(self.confidence, 3),
+            "method": self.method,
+            "evidence": [round(x, 2) for x in self.evidence],
+            "flags": self.flags,
+        }
 
 
 class HandObjectDetector:
@@ -74,8 +81,9 @@ class HandObjectDetector:
     def __init__(self, weights: Path, device: int | str = 0, imgsz: int = 320, batch: int = 32):
         self.batch = batch
         from ultralytics import YOLOE
+
         cwd = os.getcwd()
-        os.chdir(weights.parent)          # text encoder (MobileCLIP) is cached next to the weights
+        os.chdir(weights.parent)  # text encoder (MobileCLIP) is cached next to the weights
         try:
             self.model = YOLOE(str(weights))
             self.model.set_classes(HAND_CLASSES)
@@ -88,8 +96,9 @@ class HandObjectDetector:
             return []
         out = []
         for i in range(0, len(crops), self.batch):
-            for r in self.model.predict(crops[i:i + self.batch], conf=0.05, imgsz=self.imgsz, verbose=False,
-                                        device=self.device):
+            for r in self.model.predict(
+                crops[i : i + self.batch], conf=0.05, imgsz=self.imgsz, verbose=False, device=self.device
+            ):
                 best = dict.fromkeys(HAND_CLASSES, 0.0)
                 if r.boxes is not None and len(r.boxes):
                     for c, p in zip(r.boxes.cls.cpu().numpy().astype(int), r.boxes.conf.cpu().numpy()):
@@ -101,8 +110,8 @@ class HandObjectDetector:
 @dataclass
 class HandObs:
     t: float
-    near_zone: bool                 # at least one wrist near the terminal zone
-    objects: dict[str, float]       # max confidence per class over both hands
+    near_zone: bool  # at least one wrist near the terminal zone
+    objects: dict[str, float]  # max confidence per class over both hands
 
 
 def _interp_track(track: Track, scan: Scan, t: float) -> tuple[np.ndarray, np.ndarray]:
@@ -111,12 +120,22 @@ def _interp_track(track: Track, scan: Scan, t: float) -> tuple[np.ndarray, np.nd
     return track.boxes(scan)[k], track.kpts(scan)[k]
 
 
-def hand_timeline(video: Path, src_size: tuple[int, int], scan: Scan, track: Track, zone: TerminalZone,
-                  detector: HandObjectDetector, t0: float, t1: float, fps: float, p: EventParams,
-                  input_args: tuple[str, ...] = ()) -> list[HandObs]:
+def hand_timeline(
+    video: Path,
+    src_size: tuple[int, int],
+    scan: Scan,
+    track: Track,
+    zone: TerminalZone,
+    detector: HandObjectDetector,
+    t0: float,
+    t1: float,
+    fps: float,
+    p: EventParams,
+    input_args: tuple[str, ...] = (),
+) -> list[HandObs]:
     W, H = src_size
     obs: list[HandObs] = []
-    pending: list[tuple[float, bool, int]] = []     # (t, near, n_crops)
+    pending: list[tuple[float, bool, int]] = []  # (t, near, n_crops)
     crops: list[np.ndarray] = []
     for t, frame in iter_frames(video, src_size, fps=fps, t0=max(0.0, t0), t1=t1, input_args=input_args):
         box, kp = _interp_track(track, scan, t)
@@ -138,7 +157,7 @@ def hand_timeline(video: Path, src_size: tuple[int, int], scan: Scan, track: Tra
     i = 0
     for t, near, n in pending:
         best = dict.fromkeys(HAND_CLASSES, 0.0)
-        for r in res[i:i + n]:
+        for r in res[i : i + n]:
             for k, v in r.items():
                 best[k] = max(best[k], v)
         i += n
@@ -156,9 +175,17 @@ def _runs(times: list[float], gap: float) -> list[list[float]]:
     return runs
 
 
-def detect_events(video: Path, src_size: tuple[int, int], scan: Scan, track: Track, zone: TerminalZone,
-                  session: Session, detector: HandObjectDetector, p: EventParams | None = None,
-                  input_args: tuple[str, ...] = ()) -> tuple[list[Event], list[HandObs]]:
+def detect_events(
+    video: Path,
+    src_size: tuple[int, int],
+    scan: Scan,
+    track: Track,
+    zone: TerminalZone,
+    session: Session,
+    detector: HandObjectDetector,
+    p: EventParams | None = None,
+    input_args: tuple[str, ...] = (),
+) -> tuple[list[Event], list[HandObs]]:
     p = p or EventParams()
     t0, t1 = max(session.t_arrive, session.t_start - p.pre_s), session.t_end + p.post_s
     coarse = hand_timeline(video, src_size, scan, track, zone, detector, t0, t1, p.coarse_fps, p, input_args)
@@ -188,15 +215,33 @@ def detect_events(video: Path, src_size: tuple[int, int], scan: Scan, track: Tra
             starts[-1][1], starts[-1][2] = r[-1], starts[-1][2] + len(r)
         last_note = r[-1]
     for k, (a, b, n) in enumerate(starts):
-        fine = hand_timeline(video, src_size, scan, track, zone, detector, a - p.fine_half_window_s,
-                             a + p.fine_half_window_s, p.fine_fps, p, input_args)
+        fine = hand_timeline(
+            video,
+            src_size,
+            scan,
+            track,
+            zone,
+            detector,
+            a - p.fine_half_window_s,
+            a + p.fine_half_window_s,
+            p.fine_fps,
+            p,
+            input_args,
+        )
         hits = [o for o in fine if o.objects["banknote"] >= p.note_conf * 0.85]
         t_ev = hits[0].t if hits else a
         conf = float(np.clip(0.4 + 0.1 * n, 0.4, 0.95))
-        if k:                       # repeat runs are often re-counting; keep them as weaker candidates
+        if k:  # repeat runs are often re-counting; keep them as weaker candidates
             conf *= 0.6
-        events.append(Event("cash_taken", t_ev, conf, "hand_object" if k == 0 else "hand_object_repeat",
-                            [o.t for o in hits[:5]] or [a]))
+        events.append(
+            Event(
+                "cash_taken",
+                t_ev,
+                conf,
+                "hand_object" if k == 0 else "hand_object_repeat",
+                [o.t for o in hits[:5]] or [a],
+            )
+        )
 
     # ---------------------------------------------------------------- card insert
     if session.t_arrive <= float(scan.t[0]) + 1.0:
@@ -213,8 +258,19 @@ def detect_events(video: Path, src_size: tuple[int, int], scan: Scan, track: Tra
     card_t = [o.t for o in win if o.objects["credit card"] >= p.card_conf]
     if card_t:
         a = card_t[-1]
-        fine = hand_timeline(video, src_size, scan, track, zone, detector, a - p.fine_half_window_s,
-                             a + p.fine_half_window_s, p.fine_fps, p, input_args)
+        fine = hand_timeline(
+            video,
+            src_size,
+            scan,
+            track,
+            zone,
+            detector,
+            a - p.fine_half_window_s,
+            a + p.fine_half_window_s,
+            p.fine_fps,
+            p,
+            input_args,
+        )
         seen = [o for o in fine if o.objects["credit card"] >= p.card_conf * 0.8]
         near_after = [o for o in fine if o.near_zone and seen and o.t >= seen[-1].t]
         t_ev = near_after[0].t if near_after else (seen[-1].t if seen else a)

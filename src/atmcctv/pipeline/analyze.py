@@ -5,6 +5,7 @@
 
 Everything in the result is in video seconds plus, where a clock map exists, camera-clock ISO times.
 """
+
 from __future__ import annotations
 
 import logging
@@ -35,7 +36,7 @@ class ClipAnalysis:
     tracks: list[Track]
     zones: list[TerminalZone]
     sessions: list[Session]
-    events: list[list[dict]]                 # per session
+    events: list[list[dict]]  # per session
     timings: dict[str, float] = field(default_factory=dict)
 
     def evidence(self) -> VideoEvidence | None:
@@ -56,12 +57,19 @@ class ClipAnalysis:
     def summary(self) -> dict:
         cw = self.clock.wall_dt if self.clock and self.clock.segments else None
         return {
-            "path": self.path, "size": self.size, "duration_s": round(self.duration_s, 2),
+            "path": self.path,
+            "size": self.size,
+            "duration_s": round(self.duration_s, 2),
             "clock": self.clock.to_json() if self.clock else None,
             "zones": [z.to_json() for z in self.zones],
-            "sessions": [{**s.to_json(), "camera_start": cw(s.t_start).isoformat() if cw else None,
-                          "events": [{**e, "camera_time": cw(e["t"]).isoformat() if cw else None} for e in evs]}
-                         for s, evs in zip(self.sessions, self.events)],
+            "sessions": [
+                {
+                    **s.to_json(),
+                    "camera_start": cw(s.t_start).isoformat() if cw else None,
+                    "events": [{**e, "camera_time": cw(e["t"]).isoformat() if cw else None} for e in evs],
+                }
+                for s, evs in zip(self.sessions, self.events)
+            ],
             "timings": {k: round(v, 1) for k, v in self.timings.items()},
         }
 
@@ -71,16 +79,48 @@ def probe_size(path: Path, input_args: tuple[str, ...]) -> tuple[tuple[int, int]
     import subprocess
 
     from ..media.probe import WHITELIST, ffprobe_bin
-    r = subprocess.run([ffprobe_bin(), "-v", "error", *WHITELIST, *input_args, "-select_streams", "v:0",
-                        "-show_entries", "stream=width,height,duration:format=duration", "-of", "json", str(path)],
-                       capture_output=True, timeout=120)
+
+    r = subprocess.run(
+        [
+            ffprobe_bin(),
+            "-v",
+            "error",
+            *WHITELIST,
+            *input_args,
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height,duration:format=duration",
+            "-of",
+            "json",
+            str(path),
+        ],
+        capture_output=True,
+        timeout=120,
+    )
     j = json.loads(r.stdout or b"{}")
     st = (j.get("streams") or [{}])[0]
     dur = float(st.get("duration") or (j.get("format") or {}).get("duration") or 0)
-    if not dur:          # raw elementary stream: count frames
-        r = subprocess.run([ffprobe_bin(), "-v", "error", *WHITELIST, *input_args, "-count_packets", "-select_streams",
-                            "v:0", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(path)],
-                           capture_output=True, timeout=600)
+    if not dur:  # raw elementary stream: count frames
+        r = subprocess.run(
+            [
+                ffprobe_bin(),
+                "-v",
+                "error",
+                *WHITELIST,
+                *input_args,
+                "-count_packets",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=nb_read_packets",
+                "-of",
+                "csv=p=0",
+                str(path),
+            ],
+            capture_output=True,
+            timeout=600,
+        )
         n = int((r.stdout.decode().strip() or "0").split(",")[0])
         fps = float(input_args[input_args.index("-framerate") + 1]) if "-framerate" in input_args else 25.0
         dur = n / fps
@@ -88,17 +128,28 @@ def probe_size(path: Path, input_args: tuple[str, ...]) -> tuple[tuple[int, int]
 
 
 class ClipAnalyzer:
-    def __init__(self, pose_weights: str = "yolo26l-pose.pt", yoloe_weights: str = "yoloe-26l-seg.pt",
-                 raw_fps_guess: float = 25.0):
+    def __init__(
+        self,
+        pose_weights: str = "yolo26l-pose.pt",
+        yoloe_weights: str = "yoloe-26l-seg.pt",
+        raw_fps_guess: float = 25.0,
+    ):
         from ultralytics import YOLO
+
         md = models_dir()
         self.pose = YOLO(str(md / pose_weights))
         self.hands = HandObjectDetector(md / yoloe_weights)
         self.ocr = OCR()
         self.raw_fps_guess = raw_fps_guess
 
-    def run(self, path: str | Path, atm_id: str | None = None, scan_fps: float = 2.0, events: bool = True,
-            scan_cache: Path | None = None) -> ClipAnalysis:
+    def run(
+        self,
+        path: str | Path,
+        atm_id: str | None = None,
+        scan_fps: float = 2.0,
+        events: bool = True,
+        scan_cache: Path | None = None,
+    ) -> ClipAnalysis:
         path = Path(path)
         vendor, head = sniff_vendor(path)
         input_args: tuple[str, ...] = ()

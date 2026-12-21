@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlmodel import Session, select
 
 from ... import audit, paths
-from ...db.models import Atm, Case, CaseMember, Clip, Export, Job, Track, Transaction, User
+from ...db.models import Atm, Case, CaseMember, Clip, Export, Job, Transaction, User
 from ...db.session import write_session
 from ...queue import enqueue
 from ...settings import get_config
@@ -38,8 +38,15 @@ def create_case(body: S.CaseIn, u: User = Depends(investigator)):
         s.add(c)
         s.flush()
         s.add(CaseMember(case_id=c.id, user_id=u.id))
-        audit.append(s, "case_created", user_id=u.id, role=u.role, object_type="case", object_id=c.id,
-                     details={"ref_no": c.ref_no, "title": c.title})
+        audit.append(
+            s,
+            "case_created",
+            user_id=u.id,
+            role=u.role,
+            object_type="case",
+            object_id=c.id,
+            details={"ref_no": c.ref_no, "title": c.title},
+        )
         s.flush()
         return serial.case(s, c)
 
@@ -63,8 +70,15 @@ def set_members(case_id: str, body: S.MembersIn, u: User = Depends(admin)):
                 s.delete(m)
         for uid in new - old:
             s.add(CaseMember(case_id=case_id, user_id=uid))
-        audit.append(s, "case_members_set", user_id=u.id, role=u.role, object_type="case", object_id=case_id,
-                     details={"added": sorted(new - old), "removed": sorted(old - new)})
+        audit.append(
+            s,
+            "case_members_set",
+            user_id=u.id,
+            role=u.role,
+            object_type="case",
+            object_id=case_id,
+            details={"added": sorted(new - old), "removed": sorted(old - new)},
+        )
         s.flush()
         return serial.case(s, c)
 
@@ -72,7 +86,9 @@ def set_members(case_id: str, body: S.MembersIn, u: User = Depends(admin)):
 @router.get("/cases/{case_id}/clips", response_model=list[S.ClipOut])
 def case_clips(case_id: str, u: User = Depends(viewer), s: Session = Depends(get_db)):
     case_or_404(s, u, case_id)
-    return [serial.clip(s, c) for c in s.exec(select(Clip).where(Clip.case_id == case_id).order_by(Clip.created_at)).all()]
+    return [
+        serial.clip(s, c) for c in s.exec(select(Clip).where(Clip.case_id == case_id).order_by(Clip.created_at)).all()
+    ]
 
 
 @router.get("/cases/{case_id}/transactions", response_model=list[S.TxnOut])
@@ -85,9 +101,14 @@ def case_txns(case_id: str, u: User = Depends(viewer), s: Session = Depends(get_
 
 
 @router.post("/cases/{case_id}/clips", response_model=S.ClipOut)
-async def upload_clip(case_id: str, file: UploadFile = File(...), atm_id: int | None = Form(default=None),
-                      kind: str = Form(default="transaction"), u: User = Depends(investigator),
-                      s: Session = Depends(get_db)):
+async def upload_clip(
+    case_id: str,
+    file: UploadFile = File(...),
+    atm_id: int | None = Form(default=None),
+    kind: str = Form(default="transaction"),
+    u: User = Depends(investigator),
+    s: Session = Depends(get_db),
+):
     case_or_404(s, u, case_id)
     if kind not in ("transaction", "gallery"):
         raise APIError(400, "BAD_KIND", "kind must be transaction or gallery")
@@ -116,20 +137,42 @@ async def upload_clip(case_id: str, file: UploadFile = File(...), atm_id: int | 
         cdir.mkdir(parents=True, exist_ok=True)
         dest = cdir / f"original{ext}"
         shutil.move(str(tmp), dest)
-        os.chmod(dest, stat.S_IREAD)   # originals are immutable after hashing
+        os.chmod(dest, stat.S_IREAD)  # originals are immutable after hashing
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)
     sha = h.hexdigest()
     with write_session() as w:
-        c = Clip(id=clip_id, case_id=case_id, atm_id=atm_id, kind=kind, orig_name=orig_name, orig_path=paths.rel(dest),
-                 orig_sha256=sha, size=size, created_by=u.id)
+        c = Clip(
+            id=clip_id,
+            case_id=case_id,
+            atm_id=atm_id,
+            kind=kind,
+            orig_name=orig_name,
+            orig_path=paths.rel(dest),
+            orig_sha256=sha,
+            size=size,
+            created_by=u.id,
+        )
         w.add(c)
         w.flush()
         j = enqueue(w, "ingest", {"clip_id": c.id}, case_id=case_id, user_id=u.id)
-        audit.append(w, "clip_uploaded", user_id=u.id, role=u.role, object_type="clip", object_id=c.id,
-                     details={"orig_name": orig_name, "sha256": sha, "size": size, "kind": kind, "atm_id": atm_id,
-                              "job_id": j.id})
+        audit.append(
+            w,
+            "clip_uploaded",
+            user_id=u.id,
+            role=u.role,
+            object_type="clip",
+            object_id=c.id,
+            details={
+                "orig_name": orig_name,
+                "sha256": sha,
+                "size": size,
+                "kind": kind,
+                "atm_id": atm_id,
+                "job_id": j.id,
+            },
+        )
         return serial.clip(w, c)
 
 
@@ -145,14 +188,22 @@ def gallery_index(case_id: str, body: S.GalleryIn, u: User = Depends(investigato
             if c.status not in ("tracked", "indexed", "indexing"):
                 raise APIError(409, "NOT_TRACKED", f"clip {c.orig_name} has no tracks yet (status {c.status})")
             jobs.append(enqueue(s, "index", {"clip_id": cid}, case_id=case_id, user_id=u.id))
-        audit.append(s, "gallery_index_requested", user_id=u.id, role=u.role, object_type="case", object_id=case_id,
-                     details={"clip_ids": body.clip_ids, "job_ids": [j.id for j in jobs]})
+        audit.append(
+            s,
+            "gallery_index_requested",
+            user_id=u.id,
+            role=u.role,
+            object_type="case",
+            object_id=case_id,
+            details={"clip_ids": body.clip_ids, "job_ids": [j.id for j in jobs]},
+        )
         return [serial.job(j) for j in jobs]
 
 
 @router.post("/cases/{case_id}/exports", response_model=S.ExportOut)
 def create_export(case_id: str, body: S.ExportIn, u: User = Depends(investigator)):
-    from ...db.models import FaceRow, SearchHit, Search
+    from ...db.models import FaceRow, Search, SearchHit
+
     with write_session() as s:
         case_or_404(s, u, case_id)
         if not body.face_ids and not body.search_hit_ids:
@@ -171,18 +222,31 @@ def create_export(case_id: str, body: S.ExportIn, u: User = Depends(investigator
         s.add(e)
         s.flush()
         j = enqueue(s, "export", {"export_id": e.id}, case_id=case_id, user_id=u.id)
-        audit.append(s, "export_requested", user_id=u.id, role=u.role, object_type="export", object_id=e.id,
-                     details={**body.model_dump(), "job_id": j.id})
+        audit.append(
+            s,
+            "export_requested",
+            user_id=u.id,
+            role=u.role,
+            object_type="export",
+            object_id=e.id,
+            details={**body.model_dump(), "job_id": j.id},
+        )
         return serial.export(e, j.id)
 
 
 @router.get("/cases/{case_id}/exports", response_model=list[S.ExportOut])
 def list_exports(case_id: str, u: User = Depends(viewer), s: Session = Depends(get_db)):
     case_or_404(s, u, case_id)
-    return [serial.export(e) for e in s.exec(select(Export).where(Export.case_id == case_id).order_by(Export.id.desc())).all()]
+    return [
+        serial.export(e)
+        for e in s.exec(select(Export).where(Export.case_id == case_id).order_by(Export.id.desc())).all()
+    ]
 
 
 @router.get("/cases/{case_id}/jobs", response_model=list[S.JobOut])
 def case_jobs(case_id: str, u: User = Depends(viewer), s: Session = Depends(get_db)):
     case_or_404(s, u, case_id)
-    return [serial.job(j) for j in s.exec(select(Job).where(Job.case_id == case_id).order_by(Job.id.desc()).limit(200)).all()]
+    return [
+        serial.job(j)
+        for j in s.exec(select(Job).where(Job.case_id == case_id).order_by(Job.id.desc()).limit(200)).all()
+    ]

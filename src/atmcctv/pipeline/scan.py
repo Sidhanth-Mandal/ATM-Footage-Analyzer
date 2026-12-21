@@ -6,6 +6,7 @@ zone estimate, transaction-event detection and tracking all read it instead of r
 Storage: `scan.npz` with flat arrays (one row per detection) plus per-frame times.
 Coordinates are normalised to [0, 1] of the frame so they do not depend on the scan resolution.
 """
+
 from __future__ import annotations
 
 import json
@@ -26,14 +27,14 @@ L_HIP, R_HIP = 11, 12
 @dataclass
 class Scan:
     fps: float
-    size: tuple[int, int]             # (w, h) of the scanned frames
-    src_size: tuple[int, int]         # (w, h) of the source video
-    t: np.ndarray                     # (F,) frame times, s
-    det_frame: np.ndarray             # (N,) frame index of each detection
-    boxes: np.ndarray                 # (N, 4) xyxy normalised
-    conf: np.ndarray                  # (N,)
-    kpts: np.ndarray                  # (N, 17, 3) x, y normalised + confidence
-    luma: np.ndarray                  # (F,) mean frame luma 0..1 (cheap scene signal)
+    size: tuple[int, int]  # (w, h) of the scanned frames
+    src_size: tuple[int, int]  # (w, h) of the source video
+    t: np.ndarray  # (F,) frame times, s
+    det_frame: np.ndarray  # (N,) frame index of each detection
+    boxes: np.ndarray  # (N, 4) xyxy normalised
+    conf: np.ndarray  # (N,)
+    kpts: np.ndarray  # (N, 17, 3) x, y normalised + confidence
+    luma: np.ndarray  # (F,) mean frame luma 0..1 (cheap scene signal)
 
     def frame_dets(self, i: int) -> np.ndarray:
         return np.nonzero(self.det_frame == i)[0]
@@ -44,21 +45,47 @@ class Scan:
         return np.bincount(self.det_frame, minlength=len(self.t))
 
     def save(self, path: Path) -> None:
-        np.savez_compressed(path, t=self.t, det_frame=self.det_frame, boxes=self.boxes, conf=self.conf,
-                            kpts=self.kpts, luma=self.luma,
-                            meta=json.dumps({"fps": self.fps, "size": self.size, "src_size": self.src_size}))
+        np.savez_compressed(
+            path,
+            t=self.t,
+            det_frame=self.det_frame,
+            boxes=self.boxes,
+            conf=self.conf,
+            kpts=self.kpts,
+            luma=self.luma,
+            meta=json.dumps({"fps": self.fps, "size": self.size, "src_size": self.src_size}),
+        )
 
     @staticmethod
     def load(path: Path) -> "Scan":
         d = np.load(path)
         m = json.loads(str(d["meta"]))
-        return Scan(m["fps"], tuple(m["size"]), tuple(m["src_size"]), d["t"], d["det_frame"], d["boxes"],
-                    d["conf"], d["kpts"], d["luma"])
+        return Scan(
+            m["fps"],
+            tuple(m["size"]),
+            tuple(m["src_size"]),
+            d["t"],
+            d["det_frame"],
+            d["boxes"],
+            d["conf"],
+            d["kpts"],
+            d["luma"],
+        )
 
 
-def run_scan(path: str | Path, src_size: tuple[int, int], model, fps: float = 2.0, width: int = 960,
-             conf: float = 0.25, imgsz: int = 640, batch: int = 16, input_args: tuple[str, ...] = (),
-             progress: Callable[[float], None] | None = None, duration: float | None = None) -> Scan:
+def run_scan(
+    path: str | Path,
+    src_size: tuple[int, int],
+    model,
+    fps: float = 2.0,
+    width: int = 960,
+    conf: float = 0.25,
+    imgsz: int = 640,
+    batch: int = 16,
+    input_args: tuple[str, ...] = (),
+    progress: Callable[[float], None] | None = None,
+    duration: float | None = None,
+) -> Scan:
     """Detect people + 17 keypoints at `fps`. `model` is an Ultralytics pose model."""
     ts: list[float] = []
     luma: list[float] = []
@@ -96,12 +123,16 @@ def run_scan(path: str | Path, src_size: tuple[int, int], model, fps: float = 2.
                 progress(min(0.999, t / duration))
     flush()
     return Scan(
-        fps=fps, size=size or (0, 0), src_size=tuple(src_size), t=np.asarray(ts, np.float64),
+        fps=fps,
+        size=size or (0, 0),
+        src_size=tuple(src_size),
+        t=np.asarray(ts, np.float64),
         det_frame=np.asarray(det_frame, np.int32),
         boxes=np.concatenate(boxes) if boxes else np.zeros((0, 4), np.float32),
         conf=np.concatenate(confs) if confs else np.zeros(0, np.float32),
         kpts=np.concatenate(kpts) if kpts else np.zeros((0, 17, 3), np.float32),
-        luma=np.asarray(luma, np.float32))
+        luma=np.asarray(luma, np.float32),
+    )
 
 
 @dataclass
@@ -115,8 +146,9 @@ class Visit:
         return self.t_end - self.t_start
 
 
-def visits(scan: Scan, min_conf: float = 0.4, merge_gap_s: float = 6.0, min_len_s: float = 2.0,
-           min_height: float = 0.12) -> list[Visit]:
+def visits(
+    scan: Scan, min_conf: float = 0.4, merge_gap_s: float = 6.0, min_len_s: float = 2.0, min_height: float = 0.12
+) -> list[Visit]:
     """Intervals with at least one person (box taller than `min_height` of the frame).
 
     Gaps shorter than `merge_gap_s` are bridged (missed detections, people bending down).

@@ -8,6 +8,7 @@ the machines' interaction areas (keypad, card slot, cash slot, screen).
 The zone is a box in normalised frame coordinates. Investigators can overwrite it per camera
 (`Atm.rois_json["terminal"]`); the automatic estimate is the default.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,22 +19,25 @@ import numpy as np
 from .scan import L_HIP, L_SHO, L_WRI, R_HIP, R_SHO, R_WRI, Scan
 from .tracks import Track
 
-GRID = (128, 72)          # heat-map resolution (w, h)
+GRID = (128, 72)  # heat-map resolution (w, h)
 
 
 @dataclass
 class TerminalZone:
-    box: tuple[float, float, float, float]      # x0, y0, x1, y1 normalised
-    support_s: float                            # seconds of raised-hand evidence inside the zone
-    peak: tuple[float, float]                   # heat-map maximum, normalised
+    box: tuple[float, float, float, float]  # x0, y0, x1, y1 normalised
+    support_s: float  # seconds of raised-hand evidence inside the zone
+    peak: tuple[float, float]  # heat-map maximum, normalised
 
     def contains(self, x: float, y: float, margin: float = 0.0) -> bool:
         x0, y0, x1, y1 = self.box
         return x0 - margin <= x <= x1 + margin and y0 - margin <= y <= y1 + margin
 
     def to_json(self) -> dict:
-        return {"box": [round(v, 4) for v in self.box], "support_s": round(self.support_s, 1),
-                "peak": [round(v, 4) for v in self.peak]}
+        return {
+            "box": [round(v, 4) for v in self.box],
+            "support_s": round(self.support_s, 1),
+            "peak": [round(v, 4) for v in self.peak],
+        }
 
 
 def raised_wrists(kp: np.ndarray, box: np.ndarray, min_conf: float = 0.35) -> list[tuple[float, float]]:
@@ -83,8 +87,9 @@ def wrist_heatmap(scan: Scan, tracks: list[Track]) -> np.ndarray:
     return cv2.GaussianBlur(heat, (0, 0), 2.0)
 
 
-def estimate_zones(scan: Scan, tracks: list[Track], rel_thresh: float = 0.25, min_support_s: float = 8.0,
-                   max_zones: int = 4) -> tuple[list[TerminalZone], np.ndarray]:
+def estimate_zones(
+    scan: Scan, tracks: list[Track], rel_thresh: float = 0.25, min_support_s: float = 8.0, max_zones: int = 4
+) -> tuple[list[TerminalZone], np.ndarray]:
     """Return terminal zones (strongest first) and the heat map used to find them."""
     heat = wrist_heatmap(scan, tracks)
     if heat.max() <= 0:
@@ -102,9 +107,18 @@ def estimate_zones(scan: Scan, tracks: list[Track], rel_thresh: float = 0.25, mi
             continue
         py, px = np.unravel_index(np.argmax(np.where(comp, heat, -1)), heat.shape)
         pad = 1.5
-        zones.append(TerminalZone(
-            box=(max(0.0, (x - pad) / gw), max(0.0, (y - pad) / gh), min(1.0, (x + w + pad) / gw), min(1.0, (y + h + pad) / gh)),
-            support_s=support, peak=((px + 0.5) / gw, (py + 0.5) / gh)))
+        zones.append(
+            TerminalZone(
+                box=(
+                    max(0.0, (x - pad) / gw),
+                    max(0.0, (y - pad) / gh),
+                    min(1.0, (x + w + pad) / gw),
+                    min(1.0, (y + h + pad) / gh),
+                ),
+                support_s=support,
+                peak=((px + 0.5) / gw, (py + 0.5) / gh),
+            )
+        )
     zones.sort(key=lambda z: -z.support_s)
     return zones[:max_zones], heat
 
@@ -112,13 +126,14 @@ def estimate_zones(scan: Scan, tracks: list[Track], rel_thresh: float = 0.25, mi
 @dataclass
 class Session:
     """One person's continuous use of one terminal zone."""
+
     track_id: int
-    zone: int                     # index into the zone list
-    t_start: float                # first raised-hand sample in the zone
-    t_end: float                  # last raised-hand sample in the zone
-    t_arrive: float               # track first seen
-    t_leave: float                # track last seen
-    engaged_s: float              # seconds with a hand in the zone
+    zone: int  # index into the zone list
+    t_start: float  # first raised-hand sample in the zone
+    t_end: float  # last raised-hand sample in the zone
+    t_arrive: float  # track first seen
+    t_leave: float  # track last seen
+    engaged_s: float  # seconds with a hand in the zone
 
     @property
     def duration(self) -> float:
@@ -128,8 +143,14 @@ class Session:
         return {k: (round(v, 2) if isinstance(v, float) else v) for k, v in self.__dict__.items()}
 
 
-def engagement_sessions(scan: Scan, tracks: list[Track], zones: list[TerminalZone], margin: float = 0.04,
-                        max_gap_s: float = 30.0, min_engaged_s: float = 6.0) -> list[Session]:
+def engagement_sessions(
+    scan: Scan,
+    tracks: list[Track],
+    zones: list[TerminalZone],
+    margin: float = 0.04,
+    max_gap_s: float = 30.0,
+    min_engaged_s: float = 6.0,
+) -> list[Session]:
     """Per track and zone: runs of raised wrists inside the zone, gaps up to `max_gap_s` bridged."""
     out: list[Session] = []
     dt = 1.0 / scan.fps

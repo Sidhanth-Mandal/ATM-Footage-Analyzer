@@ -3,6 +3,7 @@
 All GPU work goes through the job queue. The only model in this process is the SigLIP 2 text encoder (CPU), loaded on
 the first appearance search to embed the query text.
 """
+
 from __future__ import annotations
 
 import logging
@@ -36,14 +37,22 @@ def _bootstrap_admin() -> None:
         if s.exec(select(User)).first():
             return
         if not pw:
-            log.warning("no users exist: create one with `atmcctv create-user admin --role admin` "
-                        "or set ATMCCTV_ADMIN_PASSWORD and restart")
+            log.warning(
+                "no users exist: create one with `atmcctv create-user admin --role admin` "
+                "or set ATMCCTV_ADMIN_PASSWORD and restart"
+            )
             return
         u = User(username=os.environ.get("ATMCCTV_ADMIN_USER", "admin"), password_hash=hash_password(pw), role="admin")
         s.add(u)
         s.flush()
-        audit.append(s, "user_created", role="bootstrap", object_type="user", object_id=u.id,
-                     details={"username": u.username, "role": "admin"})
+        audit.append(
+            s,
+            "user_created",
+            role="bootstrap",
+            object_type="user",
+            object_id=u.id,
+            details={"username": u.username, "role": "admin"},
+        )
 
 
 @asynccontextmanager
@@ -60,9 +69,14 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     cfg = get_config()
     app = FastAPI(title="ATM CCTV suspect face extraction (PS04)", version=__version__, lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=list(cfg.app.cors_origins), allow_credentials=False,
-                       allow_methods=["GET", "POST", "PUT", "PATCH"], allow_headers=["Authorization", "Content-Type", "Range"],
-                       expose_headers=["Content-Range", "Accept-Ranges", "X-Content-SHA256", "Content-Disposition"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(cfg.app.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH"],
+        allow_headers=["Authorization", "Content-Type", "Range"],
+        expose_headers=["Content-Range", "Accept-Ranges", "X-Content-SHA256", "Content-Disposition"],
+    )
 
     @app.exception_handler(APIError)
     async def _api_error(_req: Request, e: APIError):
@@ -70,14 +84,20 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_req: Request, e: RequestValidationError):
-        return JSONResponse({"code": "VALIDATION_ERROR", "message": "invalid request",
-                             "details": {"errors": [{"loc": list(x.get("loc", [])), "msg": x.get("msg")} for x in e.errors()]}},
-                            status_code=422)
+        return JSONResponse(
+            {
+                "code": "VALIDATION_ERROR",
+                "message": "invalid request",
+                "details": {"errors": [{"loc": list(x.get("loc", [])), "msg": x.get("msg")} for x in e.errors()]},
+            },
+            status_code=422,
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_req: Request, e: StarletteHTTPException):
-        return JSONResponse({"code": f"HTTP_{e.status_code}", "message": str(e.detail), "details": {}},
-                            status_code=e.status_code)
+        return JSONResponse(
+            {"code": f"HTTP_{e.status_code}", "message": str(e.detail), "details": {}}, status_code=e.status_code
+        )
 
     @app.middleware("http")
     async def _security_headers(request: Request, call_next):
@@ -87,8 +107,17 @@ def create_app() -> FastAPI:
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         return resp
 
-    for r in (auth_users.router, cases.router, atms.router, clips.router, analysis.router, search.router, recon.router,
-              appearance.router, misc.router):
+    for r in (
+        auth_users.router,
+        cases.router,
+        atms.router,
+        clips.router,
+        analysis.router,
+        search.router,
+        recon.router,
+        appearance.router,
+        misc.router,
+    ):
         app.include_router(r, prefix="/api")
 
     @app.get("/api/health", tags=["meta"])
@@ -98,6 +127,7 @@ def create_app() -> FastAPI:
     # Serve the built SPA (frontend/dist) if present; API and media stay under /api.
     dist = ROOT / "frontend" / "dist"
     if dist.exists():
+
         @app.get("/{full_path:path}", include_in_schema=False)
         def spa(full_path: str):
             p = (dist / full_path).resolve()
@@ -113,6 +143,7 @@ app = create_app()
 
 def run() -> None:
     import uvicorn
+
     cfg = get_config()
     uvicorn.run("atmcctv.api.main:app", host=str(cfg.app.host), port=int(cfg.app.port))
 

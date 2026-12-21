@@ -51,7 +51,25 @@ coarse:
   ghost_filter: true       # ignore person boxes that never move (people printed on wall posters)
   face_track_conf: 0.45
   two_stage: true          # light presence scan first, tracked pose+face pass only where a person is seen
-  prescan_fps: 1.0
+  presence: motion         # stage-1 finder: motion (detector only on changed frames + heartbeat) | scan (every frame)
+  motion:                  # presence: motion (core/presence.py, teammate v5 values)
+    fps: 2.0               # sampled frames per second
+    diff_thresh: 12.0      # 0-255 gray difference vs. the background that counts as a changed pixel
+    area_ratio: 0.004      # fraction of changed pixels that triggers the detector
+    prev_diff_thresh: 2.2  # ... or this mean difference vs. the previous sampled frame
+    heartbeat_s: 4.0       # also run the detector this often (people standing still)
+    poster_motion: 2.8     # a box must differ from the background by this much (mean, 0-255) ...
+    poster_zncc: 0.77      # ... and correlate less than this with it, else it is a static poster
+    static_recent_s: 12.0  # static boxes still count this long after the last moving hit
+    min_shift_px: 12.0     # static-only hit groups must move this far (source pixels)
+    merge_gap_s: 5.0       # hits closer than this form one group
+    pad_s: 3.0
+    min_hits: 2            # groups with fewer hits are dropped (clips longer than 6 s)
+    batch: 8               # triggered frames per detector batch
+    bg_alpha: 0.03         # background update rate on frames without motion
+    bg_alpha_empty: 0.05   # ... and on triggered frames with no person and little motion
+  prescan_fps: 1.0         # the prescan_* keys below are used by presence: scan; motion uses conf/imgsz/min_h/width
+  prescan_conf: 0.20
   prescan_conf: 0.20
   prescan_imgsz: 480
   prescan_width: 960       # FFmpeg-scaled frame width for the light scan

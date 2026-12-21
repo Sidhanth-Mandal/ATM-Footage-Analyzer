@@ -5,6 +5,7 @@
 Files go to samples/kaggle_atm_video/<Normal|Hand_Sign>/<n>.mp4 and a manifest.json with size and SHA-256.
 Fallback if unauthenticated downloads stop working: `kaggle datasets download rohulaminlabid/atm-video`.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -48,13 +49,15 @@ def main():
     files = [f for f in list_files() if f["name"].lower().endswith(".mp4")]
     if a.folder:
         files = [f for f in files if f"/{a.folder}(" in f["name"]]
-    files.sort(key=lambda f: (f["name"].split("/")[1], int(Path(f["name"]).stem) if Path(f["name"]).stem.isdigit() else 0))
+    files.sort(
+        key=lambda f: (f["name"].split("/")[1], int(Path(f["name"]).stem) if Path(f["name"]).stem.isdigit() else 0)
+    )
     if a.limit:
-        files = files[:a.limit]
+        files = files[: a.limit]
     manifest_p = OUT / "manifest.json"
     manifest = json.loads(manifest_p.read_text()) if manifest_p.exists() else {}
     for f in files:
-        name = f["name"]                                    # ATM_Video/Normal(Resize)/1.mp4
+        name = f["name"]  # ATM_Video/Normal(Resize)/1.mp4
         folder = name.split("/")[1].split("(")[0]
         dest = OUT / folder / Path(name).name
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -68,8 +71,12 @@ def main():
                 while chunk := r.read(1 << 20):
                     out.write(chunk)
             tmp.replace(dest)
-        manifest[str(dest.relative_to(OUT).as_posix())] = {"source": name, "size": dest.stat().st_size,
-                                                           "sha256": sha256(dest), "label": folder}
+        manifest[str(dest.relative_to(OUT).as_posix())] = {
+            "source": name,
+            "size": dest.stat().st_size,
+            "sha256": sha256(dest),
+            "label": folder,
+        }
         manifest_p.write_text(json.dumps(manifest, indent=1))
     print(f"{len(files)} files, manifest at {manifest_p}")
 

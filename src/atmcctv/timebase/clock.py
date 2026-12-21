@@ -1,4 +1,4 @@
-﻿"""Burned-in DVR clock: locate it, read it, and fit video time -> camera-clock time.
+"""Burned-in DVR clock: locate it, read it, and fit video time -> camera-clock time.
 
 Pipeline
 1. `locate_clocks`: OCR (text detection + recognition) on the top and bottom bands of ~8 frames spread
@@ -15,6 +15,7 @@ Pipeline
 All times are naive camera-clock wall times expressed as POSIX seconds in UTC ("camera epoch"); they are
 never converted to a real time zone because the camera clock has no reliable zone.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -47,7 +48,7 @@ def cam_datetime(epoch: float) -> datetime:
 
 # --------------------------------------------------------------------------- OCR engine
 
-PAD = 16      # px of replicated border added around OCR inputs
+PAD = 16  # px of replicated border added around OCR inputs
 
 
 class OCR:
@@ -62,11 +63,15 @@ class OCR:
     @staticmethod
     def _build(use_cuda: bool):
         from rapidocr import RapidOCR
-        return RapidOCR(params={
-            "EngineConfig.onnxruntime.use_cuda": use_cuda,
-            "Det.limit_type": "max",          # never upscale wide frame bands (default 'min' does, slowly)
-            "Det.limit_side_len": 1280,
-            "Global.log_level": "error"})
+
+        return RapidOCR(
+            params={
+                "EngineConfig.onnxruntime.use_cuda": use_cuda,
+                "Det.limit_type": "max",  # never upscale wide frame bands (default 'min' does, slowly)
+                "Det.limit_side_len": 1280,
+                "Global.log_level": "error",
+            }
+        )
 
     def _run(self, img: np.ndarray, **flags):
         try:
@@ -88,7 +93,7 @@ class OCR:
         img = cv2.copyMakeBorder(img, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
         # flags are passed every call: RapidOCR keeps the last use_det/use_cls values otherwise
         r = self._run(img, use_det=True, use_cls=False, use_rec=True)
-        if getattr(r, "boxes", None) is None:       # nothing detected -> RapidOCR returns a bare rec output
+        if getattr(r, "boxes", None) is None:  # nothing detected -> RapidOCR returns a bare rec output
             return []
         out = []
         for b, t, s in zip(r.boxes, r.txts or [], r.scores or []):
@@ -116,13 +121,14 @@ class OCR:
 
 # --------------------------------------------------------------------------- locate
 
+
 @dataclass
 class ClockRegion:
-    box: tuple[int, int, int, int]     # x0, y0, x1, y1 in source pixels (padded)
-    hits: int                          # frames (of the probe set) where this line parsed as a timestamp
+    box: tuple[int, int, int, int]  # x0, y0, x1, y1 in source pixels (padded)
+    hits: int  # frames (of the probe set) where this line parsed as a timestamp
     probes: int
-    sample: str                        # an example OCR line
-    prefix: str                        # text before the timestamp on the line (camera / ATM label)
+    sample: str  # an example OCR line
+    prefix: str  # text before the timestamp on the line (camera / ATM label)
 
     def to_json(self) -> dict:
         return dataclasses.asdict(self)
@@ -137,7 +143,7 @@ def _lines(dets: list[tuple[np.ndarray, str, float]]) -> list[tuple[np.ndarray, 
         for ln in lines:
             lb = ln[0]
             ov = min(lb[3], b[3]) - max(lb[1], b[1])
-            gap = max(b[0] - lb[2], lb[0] - b[2])          # horizontal gap, either side
+            gap = max(b[0] - lb[2], lb[0] - b[2])  # horizontal gap, either side
             if ov > 0.5 * min(h, lb[3] - lb[1]) and gap < 2.0 * h:
                 ln[0] = np.array([min(lb[0], b[0]), min(lb[1], b[1]), max(lb[2], b[2]), max(lb[3], b[3])])
                 ln[1].append((b[0], t))
@@ -153,13 +159,20 @@ def _grab(path: Path, src_size: tuple[int, int], t: float, input_args: tuple[str
     return None
 
 
-def locate_clocks(path: Path, src_size: tuple[int, int], duration: float, ocr: OCR, n: int = 8,
-                  prefer: str | None = None, input_args: tuple[str, ...] = (),
-                  t_start: float = 0.0) -> list[ClockRegion]:
+def locate_clocks(
+    path: Path,
+    src_size: tuple[int, int],
+    duration: float,
+    ocr: OCR,
+    n: int = 8,
+    prefer: str | None = None,
+    input_args: tuple[str, ...] = (),
+    t_start: float = 0.0,
+) -> list[ClockRegion]:
     """Probe `n` frames spread over [t_start, duration] (the whole clip by default)."""
     W, H = src_size
     bands = [(0, int(0.25 * H)), (int(0.78 * H), H)]
-    found: list[tuple[np.ndarray, str, str]] = []      # (box, line text, prefix)
+    found: list[tuple[np.ndarray, str, str]] = []  # (box, line text, prefix)
     probes = 0
     for k in range(n):
         f = _grab(path, src_size, t_start + (duration - t_start) * (0.05 + 0.9 * k / max(1, n - 1)), input_args)
@@ -172,8 +185,8 @@ def locate_clocks(path: Path, src_size: tuple[int, int], duration: float, ocr: O
                 cands = parse_candidates(text)
                 if cands:
                     box = box + np.array([0, y0, 0, y0])
-                    found.append((box, text, cands[0].text[:cands[0].span[0]].strip()))
-    regions: list[list] = []         # [union box, hits, sample, prefix]
+                    found.append((box, text, cands[0].text[: cands[0].span[0]].strip()))
+    regions: list[list] = []  # [union box, hits, sample, prefix]
     for box, text, prefix in found:
         for r in regions:
             rb = r[0]
@@ -203,12 +216,13 @@ def locate_clocks(path: Path, src_size: tuple[int, int], duration: float, ocr: O
 
 # --------------------------------------------------------------------------- read
 
+
 @dataclass
 class ClockRead:
-    t: float                 # video time, s
+    t: float  # video time, s
     text: str
     conf: float
-    stamp: datetime | None = None     # resolved camera-clock time (after date-order resolution)
+    stamp: datetime | None = None  # resolved camera-clock time (after date-order resolution)
 
 
 def _vote_date(dates: list[date], expect: date | None) -> date | None:
@@ -228,8 +242,11 @@ def _vote_date(dates: list[date], expect: date | None) -> date | None:
 
 def date_from_name(name: str) -> date | None:
     """A calendar date embedded in a DVR export file name, if any (YYYY-MM-DD, DD-MM-YYYY, YYYYMMDD...)."""
-    for rx, order in ((r"(20\d{2})[-_]?(\d{2})[-_]?(\d{2})", "YMD"), (r"(\d{2})[-_.](\d{2})[-_.](20\d{2})", "DMY"),
-                      (r"(\d{2})(\d{2})(20\d{2})", "DMY")):
+    for rx, order in (
+        (r"(20\d{2})[-_]?(\d{2})[-_]?(\d{2})", "YMD"),
+        (r"(\d{2})[-_.](\d{2})[-_.](20\d{2})", "DMY"),
+        (r"(\d{2})(\d{2})(20\d{2})", "DMY"),
+    ):
         for m in re.finditer(rx, name):
             a, b, c = (int(g) for g in m.groups())
             try:
@@ -239,9 +256,18 @@ def date_from_name(name: str) -> date | None:
     return None
 
 
-def read_clock(path: Path, src_size: tuple[int, int], region: ClockRegion, ocr: OCR, every_s: float = 2.0,
-               t0: float = 0.0, t1: float | None = None, input_args: tuple[str, ...] = (),
-               date_hint: str | None = None, expect_date: date | None = None) -> tuple[list[ClockRead], str]:
+def read_clock(
+    path: Path,
+    src_size: tuple[int, int],
+    region: ClockRegion,
+    ocr: OCR,
+    every_s: float = 2.0,
+    t0: float = 0.0,
+    t1: float | None = None,
+    input_args: tuple[str, ...] = (),
+    date_hint: str | None = None,
+    expect_date: date | None = None,
+) -> tuple[list[ClockRead], str]:
     """OCR the clock line every `every_s` seconds. Returns reads and the resolved date order.
 
     A read whose date is garbled but whose HH:MM:SS is clean gets the clip's consensus date (the date
@@ -272,7 +298,7 @@ def read_clock(path: Path, src_size: tuple[int, int], region: ClockRegion, ocr: 
         raw.append((t, *best))
     order = resolve_date_order([c for _, _, _, c, _ in raw if c], date_hint)
     dates = [pick(c, order).dt.date() for _, _, _, c, _ in raw if c and pick(c, order)]
-    if not dates:                         # every periodic read garbled the date: use the locate-stage sample
+    if not dates:  # every periodic read garbled the date: use the locate-stage sample
         s = pick(parse_candidates(region.sample), order)
         dates = [s.dt.date()] if s else []
     consensus = _vote_date(dates, expect_date)
@@ -297,11 +323,12 @@ def read_clock(path: Path, src_size: tuple[int, int], region: ClockRegion, ocr: 
 
 # --------------------------------------------------------------------------- fit
 
+
 @dataclass
 class Segment:
-    t_from: float            # video time range covered by this segment
+    t_from: float  # video time range covered by this segment
     t_to: float
-    a: float                 # camera_epoch = a + b * t
+    a: float  # camera_epoch = a + b * t
     b: float
     inliers: int
     rms_s: float
@@ -316,7 +343,8 @@ class Segment:
 @dataclass
 class ClockMap:
     """Video time <-> camera clock for one clip."""
-    method: str                       # ocr | ocr+subsecond | metadata | manual
+
+    method: str  # ocr | ocr+subsecond | metadata | manual
     segments: list[Segment]
     date_order: str = "DMY"
     region: ClockRegion | None = None
@@ -387,8 +415,14 @@ def _ransac(x: np.ndarray, y: np.ndarray, tol: float, slope: tuple[float, float]
     return best
 
 
-def fit_clock(reads: list[ClockRead], tol_s: float = 1.6, slope: tuple[float, float] = (0.2, 5.0),
-              min_inliers: int = 5, max_segments: int = 4, seed: int = 0) -> list[Segment]:
+def fit_clock(
+    reads: list[ClockRead],
+    tol_s: float = 1.6,
+    slope: tuple[float, float] = (0.2, 5.0),
+    min_inliers: int = 5,
+    max_segments: int = 4,
+    seed: int = 0,
+) -> list[Segment]:
     """Piecewise-linear fit of camera clock vs video time; robust to OCR misreads and clock jumps.
 
     The slope is free within `slope`: DVR exports often carry wrong timestamps (PS04 example: the
@@ -416,8 +450,11 @@ def fit_clock(reads: list[ClockRead], tol_s: float = 1.6, slope: tuple[float, fl
         # integer-second reads are floor(true): the displayed second is reached on average 0.5 s earlier
         a += 0.5
         res = yi - (a - 0.5 + b * xi)
-        segs.append(Segment(float(xi.min()), float(xi.max()), float(a), float(b), int(len(inl)),
-                            float(np.sqrt(np.mean(res ** 2)))))
+        segs.append(
+            Segment(
+                float(xi.min()), float(xi.max()), float(a), float(b), int(len(inl)), float(np.sqrt(np.mean(res**2)))
+            )
+        )
         left[inl] = False
         # reads inside an existing segment's time range that disagree with it are misreads, not new segments
         for s in segs:
@@ -435,14 +472,20 @@ def fit_clock(reads: list[ClockRead], tol_s: float = 1.6, slope: tuple[float, fl
 
 # --------------------------------------------------------------------------- sub-second refinement
 
+
 def _text_mask(img: np.ndarray) -> np.ndarray:
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     _, m = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     return m
 
 
-def refine_subsecond(path: Path, seg: Segment, region: ClockRegion, probes: int = 5, frame_dt: float = 0.04,
-                     ) -> tuple[float, int, float]:
+def refine_subsecond(
+    path: Path,
+    seg: Segment,
+    region: ClockRegion,
+    probes: int = 5,
+    frame_dt: float = 0.04,
+) -> tuple[float, int, float]:
     """Return (refined a, n transitions used, spread s). Falls back to seg.a when evidence is weak."""
     x0, y0, x1, y1 = region.box
     crop = (x0, y0, x1 - x0, y1 - y0)
@@ -462,9 +505,9 @@ def refine_subsecond(path: Path, seg: Segment, region: ClockRegion, probes: int 
         i = int(np.argmax(d))
         med = float(np.median(d)) + 1.0
         if d[i] < 4 * med:
-            continue           # no clear change: background noise dominates
+            continue  # no clear change: background noise dominates
         t_prev, t_new = frames[i][0], frames[i + 1][0]
-        tau = (t_prev + t_new) / 2           # the boundary lies between these two frames
+        tau = (t_prev + t_new) / 2  # the boundary lies between these two frames
         # which second boundary is it? the one nearest to the coarse prediction
         w = round(seg.wall(tau))
         est.append(w - seg.b * tau)
@@ -480,15 +523,34 @@ def refine_subsecond(path: Path, seg: Segment, region: ClockRegion, probes: int 
 
 # --------------------------------------------------------------------------- one call
 
-def _map_clock_start(path: Path, src_size: tuple[int, int], duration: float, ocr: OCR, prefer: str | None,
-                     date_hint: str | None, input_args: tuple[str, ...], start_s: float) -> ClockMap | None:
+
+def _map_clock_start(
+    path: Path,
+    src_size: tuple[int, int],
+    duration: float,
+    ocr: OCR,
+    prefer: str | None,
+    date_hint: str | None,
+    input_args: tuple[str, ...],
+    start_s: float,
+) -> ClockMap | None:
     span = min(duration, max(3.0, start_s))
     regions = locate_clocks(path, src_size, span, ocr, n=3, prefer=prefer, input_args=input_args)
     if not regions:
         return None
     region = regions[0]
-    reads, order = read_clock(path, src_size, region, ocr, 1.0, t0=0.0, t1=span, input_args=input_args,
-                              date_hint=date_hint, expect_date=date_from_name(Path(path).name))
+    reads, order = read_clock(
+        path,
+        src_size,
+        region,
+        ocr,
+        1.0,
+        t0=0.0,
+        t1=span,
+        input_args=input_args,
+        date_hint=date_hint,
+        expect_date=date_from_name(Path(path).name),
+    )
     notes = [f"start-only: clock read from the first {span:.0f} s, assumed to run in real time"]
     pts = [(r.t, cam_epoch(r.stamp)) for r in reads if r.stamp is not None]
     parsed = len(pts)
@@ -506,10 +568,19 @@ def _map_clock_start(path: Path, src_size: tuple[int, int], duration: float, ocr
     return ClockMap("ocr", [seg], order, region, len(reads), parsed, notes)
 
 
-def map_clock(path: Path, src_size: tuple[int, int], duration: float, ocr: OCR, prefer: str | None = None,
-              date_hint: str | None = None, every_s: float | None = None,
-              subsecond: bool = True, input_args: tuple[str, ...] = (), effective_fps: float = 25.0,
-              start_s: float | None = None) -> ClockMap | None:
+def map_clock(
+    path: Path,
+    src_size: tuple[int, int],
+    duration: float,
+    ocr: OCR,
+    prefer: str | None = None,
+    date_hint: str | None = None,
+    every_s: float | None = None,
+    subsecond: bool = True,
+    input_args: tuple[str, ...] = (),
+    effective_fps: float = 25.0,
+    start_s: float | None = None,
+) -> ClockMap | None:
     """Locate, read and fit the burned-in clock of a clip. None when no clock is found.
 
     `start_s` = start-only mode: only the first `start_s` seconds are looked at (locate + about one read per
@@ -523,16 +594,33 @@ def map_clock(path: Path, src_size: tuple[int, int], duration: float, ocr: OCR, 
         return None
     region = regions[0]
     every = every_s or float(np.clip(duration / 150.0, 1.0, 10.0))
-    reads, order = read_clock(path, src_size, region, ocr, every, input_args=input_args, date_hint=date_hint,
-                              expect_date=date_from_name(Path(path).name))
+    reads, order = read_clock(
+        path,
+        src_size,
+        region,
+        ocr,
+        every,
+        input_args=input_args,
+        date_hint=date_hint,
+        expect_date=date_from_name(Path(path).name),
+    )
     segs = fit_clock(reads)
     notes = []
     if len(regions) > 1:
-        notes.append(f"{len(regions)} clock-like overlays; using '{region.sample}'"
-                     + (f" (matched '{prefer}')" if prefer else ""))
+        notes.append(
+            f"{len(regions)} clock-like overlays; using '{region.sample}'"
+            + (f" (matched '{prefer}')" if prefer else "")
+        )
     if not segs:
-        return ClockMap("ocr_failed", [], order, region, len(reads), sum(r.stamp is not None for r in reads),
-                        notes + ["not enough consistent reads"])
+        return ClockMap(
+            "ocr_failed",
+            [],
+            order,
+            region,
+            len(reads),
+            sum(r.stamp is not None for r in reads),
+            notes + ["not enough consistent reads"],
+        )
     method = "ocr"
     if len(segs) > 1:
         notes.append(f"camera clock jumps: {len(segs)} segments")

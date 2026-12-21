@@ -8,6 +8,7 @@ Timing: the `fps` filter emits frames on a regular grid starting at the stream's
 n-th frame has `t = t0 + n / fps` seconds (exact to within one source frame interval). Stages
 that need exact source PTS (face extraction, evidence frames) use PyAV via `media.frames`.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -23,13 +24,13 @@ from .probe import WHITELIST, ffmpeg_bin
 
 @dataclass(frozen=True)
 class DecodeSpec:
-    fps: float                    # output frame rate (frames are resampled to this grid)
-    width: int | None = None      # output width; height keeps aspect ratio (rounded to even)
+    fps: float  # output frame rate (frames are resampled to this grid)
+    width: int | None = None  # output width; height keeps aspect ratio (rounded to even)
     gray: bool = False
-    t0: float = 0.0               # start, seconds from the beginning of the stream
-    t1: float | None = None       # end (exclusive); None = to the end
-    input_args: tuple[str, ...] = ()   # e.g. ("-f", "h264", "-framerate", "6") for raw streams
-    crop: tuple[int, int, int, int] | None = None   # x, y, w, h in source pixels, applied before scaling
+    t0: float = 0.0  # start, seconds from the beginning of the stream
+    t1: float | None = None  # end (exclusive); None = to the end
+    input_args: tuple[str, ...] = ()  # e.g. ("-f", "h264", "-framerate", "6") for raw streams
+    crop: tuple[int, int, int, int] | None = None  # x, y, w, h in source pixels, applied before scaling
 
 
 class FFmpegReader:
@@ -66,16 +67,28 @@ class FFmpegReader:
             cx, cy, cw, ch = s.crop
             vf.append(f"crop={cw}:{ch}:{cx}:{cy}")
         vf.append(f"scale={w}:{h}:flags=area")
-        args += ["-map", "0:v:0", "-an", "-sn", "-vf", ",".join(vf), "-f", "rawvideo",
-                 "-pix_fmt", "gray" if s.gray else "bgr24", "-"]
+        args += [
+            "-map",
+            "0:v:0",
+            "-an",
+            "-sn",
+            "-vf",
+            ",".join(vf),
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "gray" if s.gray else "bgr24",
+            "-",
+        ]
         return args
 
     def __iter__(self) -> Iterator[tuple[float, np.ndarray]]:
         w, h = self.size
         nbytes = w * h * self.channels
         shape = (h, w) if self.channels == 1 else (h, w, 3)
-        self._proc = subprocess.Popen(self._cmd(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                      stdin=subprocess.DEVNULL, bufsize=nbytes * 4)
+        self._proc = subprocess.Popen(
+            self._cmd(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, bufsize=nbytes * 4
+        )
         err: list[bytes] = []
         drain = threading.Thread(target=lambda: err.append(self._proc.stderr.read()), daemon=True)
         drain.start()
@@ -100,16 +113,24 @@ class FFmpegReader:
             p.wait(timeout=5)
 
 
-def iter_frames(path: str | Path, src_size: tuple[int, int], fps: float, width: int | None = None,
-                gray: bool = False, t0: float = 0.0, t1: float | None = None,
-                input_args: tuple[str, ...] = (),
-                crop: tuple[int, int, int, int] | None = None) -> Iterator[tuple[float, np.ndarray]]:
+def iter_frames(
+    path: str | Path,
+    src_size: tuple[int, int],
+    fps: float,
+    width: int | None = None,
+    gray: bool = False,
+    t0: float = 0.0,
+    t1: float | None = None,
+    input_args: tuple[str, ...] = (),
+    crop: tuple[int, int, int, int] | None = None,
+) -> Iterator[tuple[float, np.ndarray]]:
     """Convenience wrapper around `FFmpegReader`."""
     yield from FFmpegReader(path, src_size, DecodeSpec(fps, width, gray, t0, t1, tuple(input_args), crop))
 
 
-def iter_exact(path: str | Path, t0: float, t1: float, crop: tuple[int, int, int, int] | None = None
-               ) -> Iterator[tuple[float, np.ndarray]]:
+def iter_exact(
+    path: str | Path, t0: float, t1: float, crop: tuple[int, int, int, int] | None = None
+) -> Iterator[tuple[float, np.ndarray]]:
     """Every decoded frame in [t0, t1) with its exact PTS (seconds), via PyAV. For short windows only."""
     import av
 
@@ -131,5 +152,5 @@ def iter_exact(path: str | Path, t0: float, t1: float, crop: tuple[int, int, int
             img = f.to_ndarray(format="bgr24")
             if crop:
                 x, y, w, h = crop
-                img = img[y:y + h, x:x + w]
+                img = img[y : y + h, x : x + w]
             yield t, img

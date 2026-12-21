@@ -21,6 +21,7 @@ contain customers who are not in this clip), so unrelated transactions cannot pu
 The result carries the full score profile, the runner-up peak and a margin so the UI can show how
 certain the estimate is; the investigator always confirms it.
 """
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
@@ -34,20 +35,22 @@ from .clock import cam_epoch
 @dataclass
 class VideoEvidence:
     """Camera-clock times (epoch s) observed in one clip."""
-    span: tuple[float, float]                         # camera-clock start / end of the clip
+
+    span: tuple[float, float]  # camera-clock start / end of the clip
     card_insert: list[float] = field(default_factory=list)
     cash_taken: list[float] = field(default_factory=list)
-    occupied: list[tuple[float, float]] = field(default_factory=list)   # person at the terminal
+    occupied: list[tuple[float, float]] = field(default_factory=list)  # person at the terminal
 
 
 @dataclass
 class EjEvidence:
     """Bank-clock times (epoch s) of one EJ session."""
+
     start: float
     end: float
     card_inserted: float | None = None
     notes_taken: float | None = None
-    ref: str = ""                                    # RRN(s), for reporting matches
+    ref: str = ""  # RRN(s), for reporting matches
 
 
 @dataclass
@@ -59,21 +62,21 @@ class SolverParams:
     w_cash: float = 1.0
     w_card: float = 0.5
     w_occ: float = 0.3
-    exclusion_s: float = 45.0      # runner-up peak must be at least this far from the best one
+    exclusion_s: float = 45.0  # runner-up peak must be at least this far from the best one
 
 
 @dataclass
 class OffsetEstimate:
     offset_s: float | None
-    method: str                    # solved | atm_master | manual | none
+    method: str  # solved | atm_master | manual | none
     score: float = 0.0
     runner_up_s: float | None = None
     runner_up_score: float = 0.0
-    margin: float = 0.0            # (best - runner_up) / best, 0..1
+    margin: float = 0.0  # (best - runner_up) / best, 0..1
     n_ej_in_clip: int = 0
     matches: list[dict] = field(default_factory=list)
     prior_s: float | None = None
-    profile: list[tuple[float, float]] = field(default_factory=list)   # (offset, score), downsampled
+    profile: list[tuple[float, float]] = field(default_factory=list)  # (offset, score), downsampled
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -96,9 +99,16 @@ def ej_evidence(sessions) -> list[EjEvidence]:
     """From `bankdocs.ej.EjSession` objects (naive bank-time datetimes)."""
     out = []
     for s in sessions:
-        e = lambda t: cam_epoch(t) if isinstance(t, datetime) else None   # noqa: E731 (same naive->epoch rule)
-        out.append(EjEvidence(e(s.t_start), e(s.t_end or s.card_taken or s.t_start), e(s.card_inserted),
-                              e(s.notes_taken), ",".join(s.rrns)))
+        e = lambda t: cam_epoch(t) if isinstance(t, datetime) else None  # noqa: E731 (same naive->epoch rule)
+        out.append(
+            EjEvidence(
+                e(s.t_start),
+                e(s.t_end or s.card_taken or s.t_start),
+                e(s.card_inserted),
+                e(s.notes_taken),
+                ",".join(s.rrns),
+            )
+        )
     return out
 
 
@@ -122,8 +132,9 @@ def _coverage(a: np.ndarray, b: np.ndarray, intervals: list[tuple[float, float]]
     return np.clip(cov / np.maximum(b - a, 1.0), 0, 1)
 
 
-def solve_offset(ej: list[EjEvidence], video: list[VideoEvidence], prior_s: float | None = None,
-                 p: SolverParams | None = None) -> OffsetEstimate:
+def solve_offset(
+    ej: list[EjEvidence], video: list[VideoEvidence], prior_s: float | None = None, p: SolverParams | None = None
+) -> OffsetEstimate:
     """Estimate camera - bank offset from one or more clips of the same camera."""
     p = p or SolverParams()
     centre = 0.0
@@ -161,7 +172,7 @@ def solve_offset(ej: list[EjEvidence], video: list[VideoEvidence], prior_s: floa
     est.margin = float((score[k] - score[k2]) / score[k]) if score[k] > 0 else 0.0
     # downsampled profile for plotting (max-pool to ~800 points)
     n = max(1, len(offs) // 800)
-    est.profile = [(float(offs[i]), float(score[i:i + n].max())) for i in range(0, len(offs), n)]
+    est.profile = [(float(offs[i]), float(score[i : i + n].max())) for i in range(0, len(offs), n)]
     # report what matched at the chosen offset
     for v in video:
         lo, hi = v.span
@@ -178,6 +189,7 @@ def solve_offset(ej: list[EjEvidence], video: list[VideoEvidence], prior_s: floa
                 m["card_residual_s"] = round(d - (s.card_inserted + best), 2)
             est.matches.append(m)
     if prior_s is not None:
-        est.notes.append(f"ATM master offset {prior_s:+.0f} s; solved {best:+.1f} s "
-                         f"(difference {best - prior_s:+.1f} s)")
+        est.notes.append(
+            f"ATM master offset {prior_s:+.0f} s; solved {best:+.1f} s (difference {best - prior_s:+.1f} s)"
+        )
     return est
